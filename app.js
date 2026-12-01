@@ -320,7 +320,7 @@ const todayRes = new Map((dash.data('tracker').status === 'ok' ? cbb.rows('track
     if (!done.length) { e.textContent = `Today: ${bet.length} picks · none finished yet`; return; }
     const b1 = document.createElement('b'); b1.textContent = `Today: ${w}-${l}${pu ? '-' + pu : ''}`; const b2 = document.createElement('b'); b2.className = u > 0 ? 'ok' : u < 0 ? 'bad' : 'muted'; b2.textContent = cbb.signed(Math.round(u * 100) / 100) + 'u';
     e.append(b1, ' · ', b2, left ? ` · ${left} still to play` : ' · all done'); }); }
-for (const p of rows) { const tr = document.createElement('tr'); tr.dataset.key = cbb.key(p.game, p.type); const w = p.flag === 'Watch'; if (p.flag === 'STRONG' && p.tier === 'High') tr.className = 'hl'; else if (w) tr.className = 'watch';
+for (const p of rows) { const tr = document.createElement('tr'); tr.dataset.key = cbb.key(p.game, p.type); const w = p.flag === 'Watch' || p.flag === 'Big'; if (p.flag === 'STRONG' && p.tier === 'High') tr.className = 'hl'; else if (w) tr.className = 'watch';
 const tk = todayRes.get(p.game + '|' + p.type); if (tk && ['W', 'L', 'P'].includes(tk.result)) tr.classList.add(tk.result === 'W' ? 'res-w' : tk.result === 'L' ? 'res-l' : 'res-p');
 cbb.td(tr, p.tip); cbb.td(tr, p.game); const b = cbb.td(tr, p.type === 'Total' ? `${p.bet} · ${String(p.game).replace(' @ ', ' vs ')}` : p.bet); b.style.fontWeight = w ? '400' : '600';   /* totals name the teams (Rex, 11/25) */ { const bt = betTeam(p.bet, p.game); if (bt) b.prepend(teamBadge(bt)); }
 { const q = document.createElement('span'); q.className = 'quick'; const r0 = tk && ['W', 'L', 'P'].includes(tk.result) ? tk.result : '';
@@ -337,8 +337,8 @@ if (rexpom.isOwner) { const c = document.createElement('td'); c.className = 'min
 const lab = { 'c-price': 'DK', 'c-move': 'Line move', 'c-chance': 'Win', 'c-edge': 'Edge', 'c-tier': 'Conf.' };
 for (const c of tr.children) for (const k in lab) if (c.classList.contains(k)) c.dataset.label = lab[k];
 el.appendChild(tr); { const [aw, hm] = String(p.game).split(' @ '); makeExpandable(tr, 'p|' + p.game + '|' + p.type, aw, hm, p.proj); } }
-const nw = rows.filter(p => p.flag === 'Watch').length, btn = document.querySelector('.watch-toggle');
-if (btn) { btn.hidden = !nw; btn.textContent = (document.querySelector('.cbb').classList.contains('show-watch') ? 'Hide' : 'Show') + ` 👀 Watch plays (${nw})`; }
+const nw = rows.filter(p => p.flag === 'Watch' || p.flag === 'Big').length, btn = document.querySelector('.watch-toggle');
+if (btn) { btn.hidden = !nw; btn.textContent = (document.querySelector('.cbb').classList.contains('show-watch') ? 'Hide' : 'Show') + ` plays we're not betting (${nw})`; }
 });
 document.querySelectorAll('.watch-toggle').forEach(b => b.addEventListener('click', () => { document.querySelector('.cbb').classList.toggle('show-watch'); dash.draw('picks-body'); }));
 dash.draw('fut-body', el => {

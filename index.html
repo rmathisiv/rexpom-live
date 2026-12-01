@@ -34,11 +34,11 @@ body { padding: clamp(12px, 3vw, 32px); }
 
 /* ---- phones: today's picks as cards ---- */
 .cbb details.how summary { cursor: pointer; }
-.cbb .watch-toggle { display: none; margin-top: 8px; }
+.cbb .watch-toggle { display: inline-block; margin-top: 8px; }   /* Rex, 12/1: hide Watch plays on desktop too */
+.cbb .watch-toggle[hidden] { display: none; }
+.cbb:not(.show-watch) .picks-table tr.watch { display: none; }
 @media (max-width: 700px) {
-  .cbb .watch-toggle { display: inline-block; }
   .cbb .scroll:has(.picks-table) { max-height: none; overflow: visible; }
-  .cbb:not(.show-watch) .picks-table tr.watch { display: none; }
   .cbb .picks-table thead { display: none; }
   .cbb .picks-table, .cbb .picks-table tbody { display: block; width: 100%; }
   .cbb .picks-table tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 10px 12px; margin: 0 0 8px;
