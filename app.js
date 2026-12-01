@@ -448,9 +448,10 @@ dash.draw('trk-body', el => {
 el.replaceChildren(); if (cbb.failed(el, 'tracker')) return;
 let rows = cbb.rows('tracker').slice().sort((a, b) => String(b.ymd).localeCompare(String(a.ymd)) || b.edge - a.edge);
 if (trkFilter.startsWith('g:')) { const g = (window.REC_GROUPS || []).find(x => x[0] === trkFilter.slice(2)); if (g) rows = rows.filter(g[1]); }
-else if (trkFilter === 'sh') rows = rows.filter(p => p.flag === 'STRONG' && p.tier === 'High'); else if (trkFilter === 'Pending') rows = rows.filter(p => p.result === 'Pending'); else if (trkFilter) rows = rows.filter(p => p.flag === trkFilter);
+else if (trkFilter === '') rows = rows.filter(p => p.shOnly !== 'yes' && ['STRONG', 'Lean', 'Under', 'Over'].includes(p.flag));   // Rex, 12/1: Rexpom picks only by default
+else if (trkFilter === 'all') {} else if (trkFilter === 'sh') rows = rows.filter(p => p.flag === 'STRONG' && p.tier === 'High'); else if (trkFilter === 'Pending') rows = rows.filter(p => p.result === 'Pending'); else if (trkFilter) rows = rows.filter(p => p.flag === trkFilter);
 rows = applySort('tracker', rows);
-{ const cnt = trkFilter === '' ? rows.filter(p => p.flag !== 'Watch') : rows; const w = cnt.filter(p => p.result === 'W').length, l = cnt.filter(p => p.result === 'L').length, pu = cnt.filter(p => p.result === 'P').length, u = cnt.reduce((t, p) => t + (p.units || 0), 0), pend = cnt.filter(p => p.result === 'Pending').length;
+{ const cnt = trkFilter === 'all' ? rows.filter(p => p.flag !== 'Watch' && p.flag !== 'Big') : rows; const w = cnt.filter(p => p.result === 'W').length, l = cnt.filter(p => p.result === 'L').length, pu = cnt.filter(p => p.result === 'P').length, u = cnt.reduce((t, p) => t + (p.units || 0), 0), pend = cnt.filter(p => p.result === 'Pending').length;
   document.querySelectorAll('.trk-rec').forEach(e => { e.replaceChildren(); const b = document.createElement('b'); b.textContent = `${w}-${l}${pu ? '-' + pu : ''}`; const uu = document.createElement('b'); uu.className = u > 0 ? 'ok' : u < 0 ? 'bad' : 'muted'; uu.textContent = cbb.signed(Math.round(u * 100) / 100) + 'u';
     e.append(b, ' · ', uu, ` · ${w + l ? Math.round(1000 * w / (w + l)) / 10 : 0}% wins` + (pend ? ` · ${pend} pending` : '')); }); }   // Rex, 11/24: record for whatever's shown
 document.querySelectorAll('.trk-filter').forEach(sel => { if (sel.dataset.groups) return; sel.dataset.groups = '1';
