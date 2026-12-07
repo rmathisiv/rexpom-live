@@ -303,7 +303,7 @@ function openTeam(t) {
 }
 document.addEventListener('click', e => {                       // tap a team in Rankings / Stats
   if (e.target.closest('input,button,select,a,.sheet')) return;
-  const tr = e.target.closest('table[data-source="rankings"] tbody tr, table[data-source="stats"] tbody tr');
+  const tr = e.target.closest('table[data-source="rankings"] tbody tr, table[data-source="stats"] tbody tr, table[data-source="bracket"] tbody tr');
   if (tr && tr.dataset.key) openTeam(decodeURIComponent(tr.dataset.key));
 });
 dash.draw('picks-body', el => {
@@ -604,10 +604,45 @@ el.replaceChildren(); if (cbb.failed(el, 'upcoming')) return;
 const all = cbb.rows('upcoming'); const day = upDay || (all[0] && all[0].date);
 for (const g of all.filter(r => r.date === day)) { const tr = document.createElement('tr'); tr.dataset.key = cbb.key(g.date, g.away, g.home);
 cbb.td(tr, `${g.away} ${g.neutral === 'yes' ? 'vs' : '@'} ${g.home}`); const close = g.fav_pct < 60; const p = cbb.td(tr, (close ? '🔥 ' : '') + g.pick); p.style.fontWeight = '600';
+if (g.move !== '' && g.move != null && Math.abs(+g.move) >= 0.1) { const m = document.createElement('span'); m.className = 'mv ' + (+g.move > 0 ? 'up' : 'down'); m.textContent = (+g.move > 0 ? '▲' : '▼') + Math.abs(+g.move).toFixed(1); m.title = `Favorite's projected margin ${+g.move > 0 ? 'grew' : 'shrank'} by ${Math.abs(+g.move).toFixed(1)} since yesterday's projection`; p.append(' ', m); }   // Rex, 12/7
 cbb.td(tr, g.score, 'muted'); cbb.td(tr, d3.format('.0f')(g.fav_pct) + '%', 'num'); cbb.td(tr, g.tier, cbb.tierCls(g.tier)); cbb.td(tr, g.trank, 'muted'); el.appendChild(tr);
 makeExpandable(tr, 'u|' + g.date + '|' + g.away + '|' + g.home, g.away, g.home, g.score); }
 });
 
+/* ---- tournament projection + quadrant records (Rex, 12/7) ---- */
+let brView = 'field', brConf = '';
+document.querySelectorAll('.br-view').forEach(s => s.addEventListener('change', () => { brView = s.value; dash.draw('br-body'); }));
+document.querySelectorAll('.br-conf').forEach(s => s.addEventListener('change', () => { brConf = s.value; dash.draw('br-body'); }));
+dash.draw('br-body', body => {
+body.replaceChildren(); if (cbb.failed(body, 'bracket')) return;
+const all = cbb.rows('bracket'); if (!all.length) { const tr = document.createElement('tr'); cbb.td(tr, 'No projection yet — it appears after the next data pull.', 'muted').colSpan = 11; body.appendChild(tr); return; }
+const net = all[0].rank_src === 'NET', note = one('meta', { key: 'net' }, 'value', v => v || '');
+document.querySelectorAll('.br-src').forEach(e => { e.textContent = net ? `Quadrants use the NCAA's NET (${note.replace(/^NET /, '')}).` : "The NCAA hasn't published this season's NET yet, so quadrants use our ranking for now. They switch to NET automatically once it's out."; });
+document.querySelectorAll('.br-rk').forEach(e => { e.textContent = net ? 'NET' : 'Rank'; });
+document.querySelectorAll('.br-conf').forEach(sel => { if (sel.options.length > 1) return; for (const c of [...new Set(all.map(r => r.conf))].sort()) sel.add(new Option(c, c)); sel.value = brConf; });
+let rows = all.filter(r => !brConf || r.conf === brConf);
+if (brView === 'field') rows = rows.filter(r => r.overall != null).sort((a, b) => a.overall - b.overall);
+else if (brView === 'bubble') { const al = all.filter(r => r.status === 'At-large' || r.status === 'Last 4 in').sort((a, b) => a.score - b.score).slice(-8).map(r => r.team);
+  rows = rows.filter(r => al.includes(r.team) || /out$/.test(r.status)).sort((a, b) => a.score - b.score); }
+else rows = rows.slice().sort((a, b) => a.rank - b.rank);
+const ST = { 'Auto bid': '✅ Auto bid', 'At-large': 'At-large', 'Last 4 in': '😬 Last 4 in', 'First 4 out': '❌ First 4 out', 'Next 4 out': 'Next 4 out' };
+let lastSeed = null, lastIn = null;
+for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key = r.team;
+  const inField = r.overall != null;
+  if (brView === 'field' && r.seed !== lastSeed) tr.classList.add('br-sep');
+  if (brView === 'bubble' && lastIn === true && !inField) tr.classList.add('br-sep');
+  if (!inField) tr.classList.add('br-out');
+  lastSeed = r.seed; lastIn = inField;
+  cbb.td(tr, r.seed != null ? String(r.seed) : '—', 'num');
+  const tc = document.createElement('td'); tr.appendChild(tc); tc.append(teamBadge(r.team), ' ', r.team); if (r.opening === 'yes') { const o = el('span', 'muted', ' 🎟 Opening Round'); o.title = 'Plays in the Opening Round for this seed slot'; tc.append(o); }
+  cbb.td(tr, r.conf); cbb.td(tr, r.record + (r.conf_record && r.conf_record !== '0\u20130' ? ` (${r.conf_record})` : ''));
+  cbb.td(tr, String(r.rank), 'num');
+  for (const q of ['q1', 'q2', 'q3', 'q4']) { const [w, l] = String(r[q]).split('\u2013').map(Number); const c = cbb.td(tr, r[q], 'num' + (w + l === 0 ? ' muted' : ''));
+    if ((q === 'q3' || q === 'q4') && l > 0) c.classList.add('bad'); if (q === 'q1' && w > 0) c.classList.add('ok'); }
+  cbb.td(tr, r.wab == null ? '' : cbb.signed(r.wab), 'num');
+  cbb.td(tr, ST[r.status] || '', r.status === 'Auto bid' || r.status === 'At-large' ? '' : /out$/.test(r.status) ? 'muted' : 'bad');
+  body.appendChild(tr); }
+});
 /* ---- search box on every table + phone card layout (Rex, 11/17) ---- */
 (function () {
   const CARD = new Set(['record', 'tracker', 'bets', 'futures', 'upcoming']);   // shown as cards on phones
