@@ -49,7 +49,7 @@ function rexpomStakeBox(p) {
   ln.value = !isNaN(curLine) ? fmt(curLine) : (p.close || p.best_line || (isNaN(pickLine) ? '' : fmt(pickLine)));
   const note = document.createElement('span'); note.className = 'line-edge muted';
   const edgeAt = L => isNaN(pickLine) || isNaN(L) || p.edge == null || p.edge === '' ? null : Math.round(10 * (+p.edge + (isTot ? (under ? L - pickLine : pickLine - L) : L - pickLine))) / 10;
-  const showEdge = () => { if (!(p.type === 'Spread' || p.type === 'Total')) return; const L = parseFloat(ln.value); const e = edgeAt(L); note.textContent = e == null || L === pickLine ? '' : `edge at ${fmt(L)}: ${e} pts${e < (isTot ? (under ? 5 : 8) : 5) ? ' ⚠ below our cutoff' : ''}`; note.className = 'line-edge ' + (e != null && e < (isTot ? (under ? 5 : 8) : 5) ? 'bad' : 'muted'); };
+  const showEdge = () => { if (!(p.type === 'Spread' || p.type === 'Total')) return; const L = parseFloat(ln.value); const e = edgeAt(L); note.textContent = e == null || L === pickLine ? '' : `edge at ${fmt(L)}: ${e} pts${e < +p.edge ? ' · line moved our way, still a bet' : ''}`; note.className = 'line-edge muted'; };   // Rex, 12/7: picks whose line moved our way kept winning at the new number (40-30), even below the cutoff
   const save = () => {
     showEdge();
     const stake = parseFloat(st.value);

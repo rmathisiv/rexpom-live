@@ -349,8 +349,8 @@ cbb.td(tr, cbb.pct(f.vegas_pct), 'num'); cbb.td(tr, cbb.pct(f.our_pct), 'num'); 
 });
 
 // ---- track record ----
-const SERIES = ['STRONG + High', 'Rexpom picks', 'STRONG', '📉 Unders', '🏀 Big Games', "Rex's Bets", '📈 Overs (8+ edge)'];
-const SLAB = { 'STRONG + High': '⭐ Best Bets', 'Rexpom picks': 'Rexpom picks', 'STRONG': 'STRONG', '📉 Unders': '📉 Unders', '📈 Overs (8+ edge)': '📈 Overs (8+)', '🏀 Big Games': '🏀 Big Games', "Rex's Bets": "Rex's Bets (yours)" };
+const SERIES = ['STRONG + High', 'Rexpom picks', 'STRONG', '📉 Unders', '🏀 Big Games', "Rex's Bets", '📈 Overs'];
+const SLAB = { 'STRONG + High': '⭐ Best Bets', 'Rexpom picks': 'Rexpom picks', 'STRONG': 'STRONG', '📉 Unders': '📉 Unders', '📈 Overs': '📈 Overs', '🏀 Big Games': '🏀 Big Games', "Rex's Bets": "Rex's Bets (yours)" };
 /* series to draw: skip ones with no graded picks yet; when two lines are identical, draw one and label it for both */
 function unitSeries() {
   const rows = cbb.rows('daily_units'), byS = s => rows.filter(r => r.group === s).map(r => r.ymd + ':' + r.units).join('|');
@@ -363,7 +363,7 @@ function unitSeries() {
 /* Rex, 11/24: tap a legend chip to show or hide a line; phones start with just the three main lines */
 let U_HIDDEN = null;
 const uHidden = () => { if (U_HIDDEN) return U_HIDDEN; let saved = null; try { saved = JSON.parse(localStorage.getItem('rexpomUnitsHidden') || 'null'); } catch (e) { }
-  U_HIDDEN = new Set(saved || ((window.innerWidth || 800) < 560 ? ['STRONG', '📉 Unders', '🏀 Big Games', '📈 Overs (8+ edge)'] : [])); return U_HIDDEN; };
+  U_HIDDEN = new Set(saved || ((window.innerWidth || 800) < 560 ? ['STRONG', '📉 Unders', '🏀 Big Games', '📈 Overs'] : [])); return U_HIDDEN; };
 const uLast = s => { const r = cbb.rows('daily_units').filter(q => q.group === s).sort((p, q) => p.ymd < q.ymd ? -1 : 1); return r.length ? r[r.length - 1].units : 0; };
 dash.draw('units-legend', el => { el.replaceChildren(); const { out, empty } = unitSeries(); const hid = uHidden();
   out.slice().sort((p, q) => uLast(q.s) - uLast(p.s)).forEach(o => { const sp = document.createElement('button'); sp.type = 'button'; sp.className = 'u-chip' + (hid.has(o.s) ? ' off' : '');
@@ -557,7 +557,8 @@ if (!A || !B || !K) { el.textContent = '—'; return; }
 if (A.team === B.team) { el.textContent = 'Pick two different teams.'; return; }
 const tA = A.tempo ?? A.pace ?? K.avg_tempo, tB = B.tempo ?? B.pace ?? K.avg_tempo;
 const poss = tA * tB / K.avg_tempo; const hA = muSite === 'a' ? K.hca : muSite === 'b' ? -K.hca : 0;
-const ptsA = poss * (A.off + B.def - K.mu + hA) / 100, ptsB = poss * (B.off + A.def - K.mu - hA) / 100;
+const tbias = +one('meta', { key: 'total_bias' }, 'value', v => v || 0) || 0;   // Rex, 12/7: the model's totals run high by this much
+const ptsA = poss * (A.off + B.def - K.mu + hA) / 100 - tbias / 2, ptsB = poss * (B.off + A.def - K.mu - hA) / 100 - tbias / 2;
 const gsig = poss / 100 * Math.sqrt((A.sig || 0) ** 2 + (B.sig || 0) ** 2); const pA = phi((ptsA - ptsB) / Math.sqrt(K.game_sd ** 2 + gsig ** 2));
 const f1 = d3.format('.1f'); const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 const where = muSite === 'n' ? 'Neutral site' : `at ${muSite === 'a' ? A.team : B.team}`;
@@ -609,6 +610,20 @@ cbb.td(tr, g.score, 'muted'); cbb.td(tr, d3.format('.0f')(g.fav_pct) + '%', 'num
 makeExpandable(tr, 'u|' + g.date + '|' + g.away + '|' + g.home, g.away, g.home, g.score); }
 });
 
+/* ---- slump warning: a tier under break-even over its last 30 bets (Rex, 12/7) ---- */
+dash.draw('slump', el => {
+el.replaceChildren(); el.hidden = true; if (dash.data('tracker').status !== 'ok') return;
+const rows = cbb.rows('tracker').filter(t => t.shOnly !== 'yes' && (t.result === 'W' || t.result === 'L'));
+const TIERS = [['⭐ Best Bets', t => t.flag === 'STRONG' && t.tier === 'High'], ['🔥 STRONG', t => t.flag === 'STRONG'], ['📉 Unders', t => t.flag === 'Under'], ['📈 Overs', t => t.flag === 'Over']];
+const key = t => String(t.ymd) + (t.t || '');
+const bad = [];
+for (const [lab, f] of TIERS) { const last = rows.filter(f).sort((a, b) => key(b).localeCompare(key(a))).slice(0, 30); if (last.length < 20) continue;
+  const w = last.filter(t => t.result === 'W').length, l = last.length - w; if (w / last.length < 0.524) bad.push(`${lab} are ${w}–${l} over their last ${last.length} bets, below the 52.4% needed to break even at –110.`); }
+if (!bad.length) return;
+el.hidden = false; const h = document.createElement('h2'); h.textContent = '⚠️ Slump watch'; el.appendChild(h);
+for (const b of bad) { const p = document.createElement('p'); p.textContent = b; el.appendChild(p); }
+const n = document.createElement('p'); n.className = 'note'; n.textContent = 'Thirty bets is a small sample, so this is a heads-up to watch the tier, not a reason to drop it yet. Big Games were dropped after a stretch like this.'; el.appendChild(n);
+});
 /* ---- tournament projection + quadrant records (Rex, 12/7) ---- */
 let brView = 'field', brConf = '';
 document.querySelectorAll('.br-view').forEach(s => s.addEventListener('change', () => { brView = s.value; dash.draw('br-body'); }));
