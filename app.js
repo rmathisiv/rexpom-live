@@ -502,13 +502,13 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
 { const c = cbb.td(tr, String(r.rank), 'num');
   if (r.move) { const m = document.createElement('span'); m.className = 'mv ' + (r.move > 0 ? 'up' : 'down'); m.textContent = (r.move > 0 ? '▲' : '▼') + Math.abs(r.move); m.title = (r.move > 0 ? 'Up ' : 'Down ') + Math.abs(r.move) + ' since the previous day'; c.append(m); } }
 const apc = cbb.td(tr, '', 'num'); if (r.ap) { apc.textContent = ''; const b = document.createElement('span'); b.className = 'apb'; b.textContent = r.ap; apc.appendChild(b); } cbb.td(tr, r.kenpom ?? '', 'num'); cbb.td(tr, r.torvik ?? '', 'num muted'); cbb.td(tr, r.netrk ?? '—', 'num');
-const t = cbb.td(tr, r.team); t.style.fontWeight = '600'; cbb.td(tr, r.conf, 'muted'); cbb.td(tr, r.record); cbb.td(tr, r.conf_record ?? '', 'muted');
+const t = document.createElement('td'); tr.appendChild(t); t.style.fontWeight = '600'; t.title = r.team; { const sp = document.createElement('span'); sp.className = 'clip clip-t'; sp.textContent = r.team; t.appendChild(sp); } { const c = document.createElement('td'); c.className = 'muted'; tr.appendChild(c); c.title = r.conf; const sp = document.createElement('span'); sp.className = 'clip clip-l'; sp.textContent = r.conf; c.appendChild(sp); } cbb.td(tr, r.record); cbb.td(tr, r.conf_record ?? '', 'muted');
 for (const q of ['q1', 'q2', 'q3', 'q4']) { const v = r[q] || '—'; const [w, l] = String(v).split('\u2013').map(Number); const c = cbb.td(tr, v, 'num' + (!(w + l) ? ' muted' : '')); if (q === 'q1' && w > 0) c.classList.add('ok'); if ((q === 'q3' || q === 'q4') && l > 0) c.classList.add('bad'); }
 cbb.td(tr, r.wab == null ? '—' : cbb.signed(r.wab), 'num');
 { const c = cbb.td(tr, r.seed == null ? '' : String(r.seed) + (r.opening === 'yes' ? ' 🎟' : ''), 'num'); if (r.status) c.title = r.status; if (/out$/.test(r.status || '')) { c.textContent = 'out'; c.classList.add('muted'); } }
 cbb.td(tr, r.net == null ? '—' : (r.net > 0 ? '+' : '') + d3.format('.1f')(r.net), 'num ' + (r.net >= 0 ? 'ok' : 'bad')); cbb.td(tr, f1(r.off), 'num'); cbb.td(tr, f1(r.def), 'num'); cbb.td(tr, f1(r.pace), 'num');
 cbb.td(tr, f1(r.efg), 'num'); cbb.td(tr, f1(r.oefg), 'num'); cbb.td(tr, f1(r.to), 'num'); cbb.td(tr, f1(r.orb), 'num'); cbb.td(tr, f1(r.p3), 'num');
-cbb.td(tr, r.conf_tier, cbb.tierCls(r.conf_tier)); cbb.td(tr, r.champ == null ? '—' : cbb.pct(r.champ), 'num'); cbb.td(tr, r.vegas == null ? '—' : cbb.pct(r.vegas), 'num muted'); el.appendChild(tr); }
+cbb.td(tr, r.champ == null ? '—' : cbb.pct(r.champ), 'num'); cbb.td(tr, r.vegas == null ? '—' : cbb.pct(r.vegas), 'num muted'); el.appendChild(tr); }
 });
 
 // ---- stats ----
@@ -616,6 +616,43 @@ cbb.td(tr, g.score, 'muted'); cbb.td(tr, d3.format('.0f')(g.fav_pct) + '%', 'num
 makeExpandable(tr, 'u|' + g.date + '|' + g.away + '|' + g.home, g.away, g.home, g.score); }
 });
 
+/* ---- site-wide search: a team opens its profile, "A vs B" / "A @ B" opens the matchup (Rex, 12/8) ---- */
+const GS_ALIAS = { unc: 'North Carolina', uk: 'Kentucky', ku: 'Kansas', uva: 'Virginia', ucla: 'UCLA', usc: 'USC', lsu: 'LSU', byu: 'BYU', tcu: 'TCU', smu: 'SMU', vcu: 'VCU', unlv: 'UNLV', ucf: 'UCF', uconn: 'UConn',
+  ncst: 'NC State', 'nc state': 'NC State', 'n.c. state': 'NC State', pitt: 'Pittsburgh', cuse: 'Syracuse', zags: 'Gonzaga', nova: 'Villanova', 'ole miss': 'Ole Miss', bama: 'Alabama', osu: 'Ohio State', msu: 'Michigan State',
+  'st johns': "St. John's", 'st. johns': "St. John's", 'saint marys': "Saint Mary's", 'st marys': "Saint Mary's", tamu: 'Texas A&M', 'a&m': 'Texas A&M', uh: 'Houston', ttu: 'Texas Tech', iu: 'Indiana', isu: 'Iowa State', fsu: 'Florida State', uf: 'Florida', wvu: 'West Virginia' };
+const gsTeams = () => dash.data('rankings').status === 'ok' ? cbb.rows('rankings').map(r => r.team) : [];
+const gsFind = q => {
+  const t = String(q || '').trim().toLowerCase().replace(/[’']/g, "'"); if (!t) return null;
+  const teams = gsTeams(), norm = x => x.toLowerCase().replace(/[’']/g, "'");
+  const ali = GS_ALIAS[t] || GS_ALIAS[t.replace(/[.']/g, '')]; if (ali && teams.includes(ali)) return ali;
+  let m = teams.find(x => norm(x) === t); if (m) return m;
+  m = teams.find(x => (teamColor(x).abbr || '').toLowerCase() === t); if (m) return m;
+  const st = t.replace(/\bst\b\.?/g, 'state'); m = teams.find(x => norm(x) === st); if (m) return m;
+  const starts = teams.filter(x => norm(x).startsWith(t)); if (starts.length) return starts.sort((a, b) => a.length - b.length)[0];
+  const inc = teams.filter(x => norm(x).includes(t)); return inc.length ? inc.sort((a, b) => a.length - b.length)[0] : null;
+};
+dash.draw('gs-list', () => {
+  document.querySelectorAll('#gs-teams').forEach(dl => { if (dl.options.length) return; dl.replaceChildren(...gsTeams().slice().sort().map(t => new Option(t))); });
+});
+document.querySelectorAll('.gs-in').forEach(inp => {
+  const msg = inp.parentElement.querySelector('.gs-msg');
+  const go = () => {
+    const q = inp.value.trim(); if (!q) return; msg.textContent = '';
+    const m = q.match(/^(.+?)\s+(?:vs\.?|v\.?|versus|@|at)\s+(.+)$/i) || q.match(/^(.+?)\s*[,@]\s*(.+)$/);
+    if (m) {
+      const A = gsFind(m[1]), B = gsFind(m[2]);
+      if (!A || !B || A === B) { msg.textContent = `Couldn't find ${!A ? '“' + m[1] + '”' : !B ? '“' + m[2] + '”' : 'two different teams'}.`; return; }
+      muA = A; muB = B; muSite = /@|\bat\b/i.test(q.slice(m[1].length, q.length - m[2].length)) ? 'b' : 'n';   // "A @ B": B at home
+      showTab('matchup'); location.hash = 'matchup'; dash.draw('mu-pick'); dash.draw('mu-out');
+      document.getElementById('matchup')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      inp.value = ''; inp.blur(); return;
+    }
+    const T = gsFind(q); if (!T) { msg.textContent = `Couldn't find “${q}”.`; return; }
+    inp.value = ''; inp.blur(); openTeam(T);
+  };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  inp.addEventListener('change', () => { if (gsTeams().includes(inp.value.trim())) go(); });   // picked from the list
+});
 /* ---- slump warning: a tier under break-even over its last 30 bets (Rex, 12/7) ---- */
 dash.draw('slump', el => {
 el.replaceChildren(); el.hidden = true; if (dash.data('tracker').status !== 'ok') return;
@@ -630,39 +667,57 @@ el.hidden = false; const h = document.createElement('h2'); h.textContent = '⚠�
 for (const b of bad) { const p = document.createElement('p'); p.textContent = b; el.appendChild(p); }
 const n = document.createElement('p'); n.className = 'note'; n.textContent = 'Thirty bets is a small sample, so this is a heads-up to watch the tier, not a reason to drop it yet. Big Games were dropped after a stretch like this.'; el.appendChild(n);
 });
-/* ---- the projected bracket, drawn as four regions (Rex, 12/8) ---- */
+/* ---- the projected bracket (Rex, 12/8): four regions played out by the model, Final Four in the middle ---- */
 var brView = 'bracket', brConf = '';
 dash.draw('br-bracket', box => {
-box.replaceChildren(); brShow(); if (dash.data('bracket').status !== 'ok') return;
-const field = cbb.rows('bracket').filter(r => r.slot != null && (!brConf || true));
+box.replaceChildren(); brShow(); if (dash.data('bracket').status !== 'ok' || dash.data('rankings').status !== 'ok') return;
+const field = cbb.rows('bracket').filter(r => r.slot != null);
 if (!field.length) { box.textContent = 'No projection yet — it appears after the next data pull.'; return; }
+const NET = new Map(cbb.rows('rankings').map(r => [r.team, r]));
+const rating = t => (NET.get(t.team) || {}).net ?? -99;
+const winP = (a, b) => { const m = (rating(a) - rating(b)) * 0.68; return phi(m / 11); };      // ~68 possessions, ~11-pt spread of outcomes
 const bySlot = new Map(); for (const r of field) { if (!bySlot.has(r.slot)) bySlot.set(r.slot, []); bySlot.get(r.slot).push(r); }
 const slots = [...bySlot.keys()].sort((a, b) => a - b);
-const REG = ['East', 'West', 'South', 'Midwest'], reg = REG.map(() => ({}));
-slots.forEach((s, i) => { const line = Math.floor(i / 4) + 1, k = i % 4, ri = line % 2 ? k : 3 - k;   // S-curve: snake the seed lines across regions
-  reg[ri][line] = bySlot.get(s).sort((a, b) => a.overall - b.overall); });
-const PAIRS = [[1, 16], [8, 9], [5, 12], [4, 13], [6, 11], [3, 14], [7, 10], [2, 15]];
-const line = (seed, teams, fav) => { const d = document.createElement('div'); d.className = 'br-team' + (fav ? ' fav' : '');
-  const sd = document.createElement('span'); sd.className = 'sd'; sd.textContent = seed; d.appendChild(sd);
-  const nm = document.createElement('span'); nm.className = 'nm';
-  if (!teams || !teams.length) nm.textContent = '—';
-  else teams.forEach((t, i) => { if (i) nm.append(' / '); nm.append(teamBadge(t.team), ' ', t.team); });
-  d.appendChild(nm);
-  if (teams && teams.length === 1) { const rc = document.createElement('span'); rc.className = 'rc'; rc.textContent = teams[0].record; d.appendChild(rc); d.dataset.key = teams[0].team; d.title = `${teams[0].team} · ${teams[0].conf} · ${teams[0].rank_src} ${teams[0].rank} · Q1 ${teams[0].q1} · ${teams[0].status}`; }
-  else if (teams && teams.length === 2) d.title = 'Opening Round: ' + teams.map(t => `${t.team} (${t.record})`).join(' vs ');
-  return d; };
-REG.forEach((name, ri) => { const col = document.createElement('div'); col.className = 'br-region';
-  const h = document.createElement('h3'); h.textContent = name + ' Region'; col.appendChild(h);
-  for (const [hi, lo] of PAIRS) { const g = document.createElement('div'); g.className = 'br-game';
-    const A = reg[ri][hi], B = reg[ri][lo];
-    g.append(line(hi, A, true), line(lo, B, false));
-    const or = [A, B].find(x => x && x.length === 2); if (or) { const n = document.createElement('div'); n.className = 'br-or'; n.textContent = '🎟 Opening Round game decides this spot'; g.appendChild(n); }
-    col.appendChild(g); }
-  box.appendChild(col); });
-const ff = document.createElement('div'); ff.className = 'br-ff note';
-ff.textContent = 'Regions are filled by the S-curve (the overall seed list snaked across the four regions). The real committee also moves teams to keep conference rivals apart and near home; this doesn\u2019t. Tap a team to open it.';
-box.appendChild(ff);
-box.querySelectorAll('.br-team[data-key]').forEach(d => d.addEventListener('click', () => { openTeam(d.dataset.key); }));
+const REG = ['East', 'West', 'South', 'Midwest'], reg = REG.map(() => ({})), opening = REG.map(() => []);
+slots.forEach((s, i) => { const line = Math.floor(i / 4) + 1, k = i % 4, ri = line % 2 ? k : 3 - k;      // S-curve
+  const ts = bySlot.get(s).slice().sort((a, b) => a.overall - b.overall);
+  let t = ts[0]; if (ts.length === 2) { const p = winP(ts[0], ts[1]); t = p >= 0.5 ? ts[0] : ts[1]; opening[ri].push({ a: ts[0], b: ts[1], w: t, p: Math.max(p, 1 - p), seed: line }); }
+  reg[ri][line] = Object.assign({}, t, { seedNo: line, viaOR: ts.length === 2 }); });
+const ORDER = [1, 16, 8, 9, 5, 12, 4, 13, 6, 11, 3, 14, 7, 10, 2, 15];
+const play = (a, b) => { if (!a) return { w: b, p: 1 }; if (!b) return { w: a, p: 1 }; const p = winP(a, b); return p >= 0.5 ? { w: a, p } : { w: b, p: 1 - p }; };
+const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const teamLine = (t, win, p) => { const d = mk('div', 'bt' + (win ? ' win' : ''));
+  if (!t) { d.append(mk('span', 'sd', ''), mk('span', 'nm muted', 'TBD')); return d; }
+  d.append(mk('span', 'sd', String(t.seedNo))); const nm = mk('span', 'nm'); nm.append(teamBadge(t.team), ' ', t.team + (t.viaOR ? ' 🎟' : '')); d.appendChild(nm);
+  if (win && p != null && p < 1) d.appendChild(mk('span', 'pc', Math.min(99, Math.round(p * 100)) + '%'));
+  d.dataset.key = t.team; d.title = `${t.seedNo} seed ${t.team} (${t.record}) · ${t.rank_src} ${t.rank} · Q1 ${t.q1}${t.viaOR ? ' · won its Opening Round game' : ''}`; return d; };
+const game = (a, b) => { const r = play(a, b), g = mk('div', 'bg'); g.append(teamLine(a, r.w === a, r.p), teamLine(b, r.w === b, r.p)); return { el: g, w: r.w }; };
+const regionEl = (ri, flip) => {
+  const wrap = mk('div', 'br-reg' + (flip ? ' flip' : '')); wrap.appendChild(mk('h3', null, REG[ri] + ' Region'));
+  const tree = mk('div', 'br-tree'); let cur = ORDER.map(s => reg[ri][s]);
+  ['First round', 'Second round', 'Sweet 16', 'Elite 8'].forEach((rn, ri2) => {
+    const col = mk('div', 'br-col'); col.appendChild(mk('div', 'br-rn', rn)); const body = mk('div', 'br-colbody'); const next = [];
+    for (let i = 0; i < cur.length; i += 4) { const pr = mk('div', 'br-pair' + (cur.length === 2 ? ' last' : ''));
+      const g1 = game(cur[i], cur[i + 1]); pr.appendChild(g1.el); next.push(g1.w);
+      if (cur.length > 2) { const g2 = game(cur[i + 2], cur[i + 3]); pr.appendChild(g2.el); next.push(g2.w); }
+      body.appendChild(pr); }
+    col.appendChild(body); tree.appendChild(col); cur = next; });
+  wrap.appendChild(tree);
+  if (opening[ri].length) { const o = mk('div', 'br-ornote');
+    o.textContent = '🎟 Opening Round: ' + opening[ri].map(x => `${x.a.team} vs ${x.b.team} (${x.seed} seed) → ${x.w.team} ${Math.min(99, Math.round(x.p * 100))}%`).join(' · '); wrap.appendChild(o); }
+  return { el: wrap, champ: cur[0] };
+};
+const R = REG.map((_, ri) => regionEl(ri, ri % 2 === 1));
+const ff = mk('div', 'br-ff2'); ff.appendChild(mk('h3', null, '🏆 Final Four'));
+const semis = [[0, 1], [2, 3]].map(([x, y]) => game(R[x].champ, R[y].champ));
+const fin = game(semis[0].w, semis[1].w);
+const fr = mk('div', 'br-ffrow');
+const sc = (lab, g) => { const c = mk('div', 'br-ffcol'); c.append(mk('div', 'br-rn', lab), g.el); return c; };
+fr.append(sc('East vs West', semis[0]), sc('Championship', fin), sc('South vs Midwest', semis[1]));
+const ch = mk('div', 'br-champ'); if (fin.w) ch.append('Projected champion: ', teamBadge(fin.w.team), ' ', fin.w.team); ff.append(fr, ch);
+const grid = mk('div', 'br-grid'); grid.append(R[0].el, R[1].el, ff, R[2].el, R[3].el); box.appendChild(grid);
+box.appendChild(mk('div', 'note br-foot', 'Every game is played out by our ratings (percent = the projected winner’s chance). Regions are filled by the S-curve (the overall seed list snaked across the regions); the real committee also keeps conference rivals apart and teams near home, which this doesn’t. Tap a team to open it.'));
+box.querySelectorAll('.bt[data-key]').forEach(d => d.addEventListener('click', () => openTeam(d.dataset.key)));
 });
 /* ---- tournament projection + quadrant records (Rex, 12/7) ---- */
 function brShow() { document.querySelectorAll('.br-bracket').forEach(e => { e.hidden = brView !== 'bracket'; }); document.querySelectorAll('.br-list').forEach(e => { e.hidden = brView === 'bracket'; const s = e.previousElementSibling; if (s && s.classList.contains('tbl-search')) s.hidden = brView === 'bracket'; }); }

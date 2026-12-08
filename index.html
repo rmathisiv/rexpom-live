@@ -125,6 +125,14 @@ body { padding: clamp(12px, 3vw, 32px); }
 .cbb .controls label { display: inline-flex; gap: 6px; align-items: center; }
 /* ---- search boxes + phone layout (Rex, 11/17) ---- */
 .cbb .tbl-search { display: flex; align-items: center; gap: 10px; margin: 6px 0 8px; }
+.cbb table[data-source="rankings"] { width: auto; }   /* Rex, 12/8: tighter columns */
+.cbb table[data-source="rankings"] th, .cbb table[data-source="rankings"] td { padding-left: 5px; padding-right: 5px; white-space: nowrap; }
+.cbb table[data-source="rankings"] th:nth-child(-n+7), .cbb table[data-source="rankings"] td:nth-child(-n+7) { width: 1%; }
+.cbb .clip { display: inline-block; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cbb .clip-t { max-width: 130px; }
+.cbb .clip-l { max-width: 74px; }
+.cbb .gsearch { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; }
+.cbb .gsearch input { flex: 1; max-width: 520px; font: inherit; padding: 7px 12px; border: 1px solid var(--color-border-line); border-radius: 999px; background: var(--color-pane-bg, transparent); color: inherit; }
 .cbb .tbl-search[hidden] { display: none; }
 .cbb .tbl-search input { flex: 1 1 auto; max-width: 420px; font: inherit; padding: 6px 10px; border: 1px solid var(--color-border-line); border-radius: 8px; background: var(--color-panel); color: var(--color-fg); }
 .cbb tr.srch-hide { display: none !important; }
@@ -255,18 +263,46 @@ body { padding: clamp(12px, 3vw, 32px); }
 .cbb tr.watch td { color: var(--color-fg-muted); }
 .cbb tr.br-sep td { padding-top: 10px; border-top: 2px solid var(--color-border-line); }
 .cbb .br-bracket[hidden] { display: none; }
-.cbb .br-bracket { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 10px; }
-@media (max-width: 700px) { .cbb .br-bracket { grid-template-columns: 1fr; } }
-.cbb .br-region h3 { margin: 0 0 6px; font-size: 15px; }
-.cbb .br-game { border: 1px solid var(--color-border-line); border-radius: 8px; margin-bottom: 6px; overflow: hidden; }
-.cbb .br-team { display: flex; align-items: center; gap: 6px; padding: 3px 8px; font-size: 13px; cursor: pointer; }
-.cbb .br-team + .br-team { border-top: 1px solid var(--color-border-line); }
-.cbb .br-team .sd { width: 18px; text-align: right; font-variant-numeric: tabular-nums; color: var(--color-fg-muted); }
-.cbb .br-team .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cbb .br-team .rc { color: var(--color-fg-muted); font-variant-numeric: tabular-nums; font-size: 12px; }
-.cbb .br-team.fav .nm { font-weight: 600; }
-.cbb .br-or { font-size: 11px; color: var(--color-fg-muted); padding: 0 8px 3px 32px; }
-.cbb .br-ff { grid-column: 1 / -1; font-size: 12px; }
+.cbb .br-bracket { margin-top: 10px; overflow-x: auto; }
+.cbb .br-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px 22px; min-width: 1100px; }
+.cbb .br-reg h3, .cbb .br-ff2 h3 { margin: 0 0 4px; font-size: 15px; }
+.cbb .br-reg.flip h3 { text-align: right; }
+.cbb .br-tree { display: flex; height: 560px; }
+.cbb .br-reg.flip .br-tree { flex-direction: row-reverse; }
+.cbb .br-col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.cbb .br-rn { font-size: 11px; color: var(--color-fg-muted); text-align: center; height: 16px; }
+.cbb .br-colbody { flex: 1; display: flex; flex-direction: column; }
+.cbb .br-pair { flex: 1; display: flex; flex-direction: column; justify-content: space-around; position: relative; padding: 0 12px 0 0; }
+.cbb .br-reg.flip .br-pair { padding: 0 0 0 12px; }
+.cbb .br-pair::after { content: ''; position: absolute; right: 2px; top: 25%; bottom: 25%; border: 1.5px solid #9aa3ad; border-left: none; border-radius: 0 6px 6px 0; }
+.cbb .br-reg.flip .br-pair::after { right: auto; left: 2px; border: 1.5px solid #9aa3ad; border-right: none; border-radius: 6px 0 0 6px; }
+.cbb .br-pair.last::after { display: none; }
+.cbb .br-col + .br-col .bg { margin-left: 2px; }
+.cbb .bg { border: 1px solid var(--color-border-line); border-radius: 6px; background: var(--color-pane-bg, transparent); overflow: hidden; }
+.cbb .bt { display: flex; align-items: center; gap: 4px; padding: 2px 5px; font-size: 11.5px; cursor: pointer; line-height: 18px; }
+.cbb .bt + .bt { border-top: 1px solid var(--color-border-line); }
+.cbb .bt .sd { width: 14px; text-align: right; color: var(--color-fg-muted); font-variant-numeric: tabular-nums; flex: none; }
+.cbb .bt .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-fg-muted); }
+.cbb .bt .nm .tb { font-size: 9px; padding: 0 3px; }
+.cbb .bt.win .nm { color: inherit; font-weight: 600; }
+.cbb .bt .pc { font-size: 10px; color: var(--color-fg-muted); flex: none; }
+.cbb .br-ornote { font-size: 11px; color: var(--color-fg-muted); margin-top: 4px; }
+.cbb .br-reg.flip .br-ornote { text-align: right; }
+.cbb .br-ff2 { grid-column: 1 / -1; border-top: 1px solid var(--color-border-line); border-bottom: 1px solid var(--color-border-line); padding: 10px 0; text-align: center; }
+.cbb .br-ffrow { display: flex; justify-content: center; gap: 24px; }
+.cbb .br-ffcol { width: 220px; text-align: left; }
+.cbb .br-ffcol .bt { font-size: 13px; line-height: 22px; }
+.cbb .br-champ { margin-top: 8px; font-weight: 600; }
+.cbb .br-foot { margin-top: 8px; }
+@media (max-width: 700px) {
+  .cbb .br-grid { grid-template-columns: minmax(0, 1fr); min-width: 620px; }
+  .cbb .br-reg.flip .br-tree { flex-direction: row; }
+  .cbb .br-reg.flip h3, .cbb .br-reg.flip .br-ornote { text-align: left; }
+  .cbb .br-reg.flip .br-pair { padding: 0 12px 0 0; }
+  .cbb .br-reg.flip .br-pair::after { left: auto; right: 2px; border: 1.5px solid #9aa3ad; border-left: none; border-radius: 0 6px 6px 0; }
+  .cbb .br-ff2 { grid-row: 5; text-align: left; }
+  .cbb .br-ffrow { justify-content: flex-start; flex-wrap: wrap; gap: 10px; }
+}
 .cbb .slump { border-color: #ef5350; }
 .cbb .slump p { margin: 2px 0; }
 .cbb tr.br-out td { color: var(--color-fg-muted); }
@@ -314,6 +350,7 @@ body { padding: clamp(12px, 3vw, 32px); }
 <div class="cbb">
 <h1>Rexpom</h1>
 <p class="lede">Last data pull: <b data-draw="updated" data-source="meta" data-field="value" data-where="key=updated">—</b> <span class="pull-age muted" data-draw="pull-age" data-source="meta"></span> <button class="refresh-btn" type="button">↻ Refresh</button> <label class="refresh-btn owner-only load-file" title="If Google Drive is down: load data/out/feed.csv.gz from the GitHub repo">⬆ Load data file<input type="file" accept=".gz,.csv,text/csv" hidden></label></p>
+<div class="gsearch"><input type="search" class="gs-in" list="gs-teams" placeholder="🔍 Find a team, or a matchup like “Duke vs UNC” or “Duke @ UNC”" aria-label="Find a team or matchup" autocomplete="off"><datalist id="gs-teams"></datalist><span class="gs-msg muted"></span><span data-draw="gs-list" data-source="rankings" hidden></span></div>
 
 
 <div class="tabs" role="tablist">
@@ -443,7 +480,7 @@ body { padding: clamp(12px, 3vw, 32px); }
 <th class="sortable num" data-field="q1w" data-sort="q1w" title="Quad 1 record (sort by Q1 wins)">Q1</th><th class="num" data-field="q2">Q2</th><th class="num" data-field="q3">Q3</th><th class="sortable num" data-field="bad" data-sort="bad" title="Quad 4 record (sort by Q3+Q4 losses)">Q4</th><th class="sortable num" data-field="wab" data-sort="wab" title="Wins above bubble">WAB</th><th class="sortable num" data-field="seed" data-sort="seed" title="Projected NCAA seed (🎟 = Opening Round)">Seed</th>
 <th class="sortable num" data-field="net" data-sort="net">Net</th><th class="sortable num" data-field="off" data-sort="off">Off</th><th class="sortable num" data-field="def" data-sort="def">Def</th><th class="sortable num" data-field="pace" data-sort="pace">Pace</th>
 <th class="sortable num" data-field="efg" data-sort="efg">eFG%</th><th class="sortable num" data-field="oefg" data-sort="oefg">Opp eFG%</th><th class="sortable num" data-field="to" data-sort="to">TO%</th><th class="sortable num" data-field="orb" data-sort="orb">Off Reb%</th><th class="sortable num" data-field="p3" data-sort="p3">3P%</th>
-<th data-field="conf_tier">Confidence</th><th class="sortable num" data-field="champ" data-sort="champ">Champion %</th><th class="sortable num" data-field="vegas" data-sort="vegas">Vegas title %</th>
+<th class="sortable num" data-field="champ" data-sort="champ">Champion %</th><th class="sortable num" data-field="vegas" data-sort="vegas">Vegas title %</th>
 </tr></thead>
 <tbody data-draw="rk-body" data-source="rankings bracket"></tbody>
 </table>
