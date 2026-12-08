@@ -169,7 +169,7 @@ function gameDetail(away, home, proj) {
   const wrap = document.createElement('div'); wrap.className = 'gd-teams';
   for (const t of [away, home]) {
     const col = document.createElement('div'); const h = document.createElement('h4'); h.textContent = t + ' — last 5'; col.appendChild(h);
-    const games = cbb.rows('recent').filter(r => r.team === t);
+    const games = cbb.rows('recent').filter(r => r.team === t).slice(0, 5);
     if (!games.length) { const n = document.createElement('div'); n.className = 'muted'; n.textContent = 'No games yet'; col.appendChild(n); }
     else { const tb = document.createElement('table'); for (const g of games) { const tr = document.createElement('tr');
       cbb.td(tr, g.date, 'muted'); cbb.td(tr, `${g.where} ${g.opp}`); cbb.td(tr, `${g.result} ${g.score}`, g.result === 'W' ? 'ok' : 'bad'); tb.appendChild(tr); } col.appendChild(tb); }
@@ -222,13 +222,13 @@ const teamLink = t => { const b = el('button', 'tlink', t); b.type = 'button'; b
 const sgn1 = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
 function lastFive(t) {
   const col = el('div', 'gd-col'); col.appendChild(el('h4', null, t + ' — last 5'));
-  const games = cbb.rows('recent').filter(r => r.team === t);
+  const games = cbb.rows('recent').filter(r => r.team === t).slice(0, 5);
   if (!games.length) col.appendChild(el('div', 'muted', 'No games yet'));
   else { const tb = el('table'); for (const g of games) { const tr = el('tr'); cbb.td(tr, g.date, 'muted'); cbb.td(tr, `${g.where} ${g.opp}`); cbb.td(tr, `${g.result} ${g.score}`, g.result === 'W' ? 'ok' : 'bad'); tb.appendChild(tr); } col.appendChild(tb); }
   return col;
 }
-function openGame(away, home, proj) {
-  const up = cbb.rows('upcoming').find(u => u.away === away && u.home === home) || {};
+function openGame(away, home, proj, extra) {
+  const up = cbb.rows('upcoming').find(u => u.away === away && u.home === home) || Object.assign({}, extra || {});
   const picks = cbb.rows('picks').filter(p => p.game === `${away} @ ${home}`);
   const rk = new Map(cbb.rows('rankings').map(r => [r.team, r]));
   const neutral = up.neutral === 'yes';
@@ -274,6 +274,57 @@ function openGame(away, home, proj) {
     const two = el('div', 'gd-teams'); two.append(lastFive(away), lastFive(home)); b.appendChild(two);
   });
 }
+/* ---- predicting any game + quadrants, for team pages (Rex, 12/8) ---- */
+function predictGame(away, home, neutral) {
+  const rk = cbb.rows('rankings'), K = (cbb.rows('model_constants') || [])[0]; const A = rk.find(r => r.team === away), B = rk.find(r => r.team === home);
+  if (!A || !B || !K) return null;
+  const tA = A.tempo ?? A.pace ?? K.avg_tempo, tB = B.tempo ?? B.pace ?? K.avg_tempo, poss = tA * tB / K.avg_tempo, hA = neutral ? 0 : -K.hca;
+  const tbias = +one('meta', { key: 'total_bias' }, 'value', v => v || 0) || 0;
+  const pa = poss * (A.off + B.def - K.mu + hA) / 100 - tbias / 2, ph = poss * (B.off + A.def - K.mu - hA) / 100 - tbias / 2;
+  const gsig = poss / 100 * Math.sqrt((A.sig || 0) ** 2 + (B.sig || 0) ** 2);
+  return { pa, ph, pAway: phi((pa - ph) / Math.sqrt(K.game_sd ** 2 + gsig ** 2)) };
+}
+const QCUT = { home: [30, 75, 160], neutral: [50, 100, 200], away: [75, 135, 240] };
+function quadOf(oppRank, loc) { const c = QCUT[loc]; if (oppRank == null || !c) return null; return oppRank <= c[0] ? 1 : oppRank <= c[1] ? 2 : oppRank <= c[2] ? 3 : 4; }
+function teamSchedule(t) {
+  const wrap = el('div');
+  const BR = new Map((dash.data('bracket').status === 'ok' ? cbb.rows('bracket') : []).map(b => [b.team, b]));
+  const RK = new Map(cbb.rows('rankings').map(r => [r.team, r]));
+  const rankOf = o => (BR.get(o) || {}).rank ?? (RK.get(o) || {}).rank;
+  const src = [...BR.values()][0]?.rank_src === 'NET' ? 'NET' : 'Rank';
+  const qcell = (tr, q) => { const td = el('td', 'num'); if (q) td.appendChild(el('span', 'qd q' + q, 'Q' + q)); tr.appendChild(td); };
+  // results
+  const res = cbb.rows('recent').filter(r => r.team === t);
+  wrap.appendChild(el('h4', null, `Results (${res.filter(r => r.result === 'W').length}–${res.filter(r => r.result === 'L').length})`));
+  if (!res.length) wrap.appendChild(el('div', 'muted', 'No games yet'));
+  else { const sc = el('div', 'sh-scroll'), tb = el('table', 'sh-sched'); const hd = el('tr'); for (const [x, c] of [['Date'], ['Opponent'], [src, 'num'], ['Quad', 'num'], ['Result', 'num']]) hd.appendChild(el('th', c || null, x)); tb.appendChild(hd);
+    for (const g of res) { const tr = el('tr'); tr.appendChild(el('td', 'muted', g.date)); tr.appendChild(el('td', null, `${g.where === 'N' ? 'vs' : g.where} ${g.opp}`));
+      const rkO = rankOf(g.opp); tr.appendChild(el('td', 'num muted', rkO ?? '—'));
+      qcell(tr, RK.has(g.opp) ? quadOf(rkO, g.where === 'N' ? 'neutral' : g.where === 'vs' ? 'home' : 'away') : null);
+      tr.appendChild(el('td', 'num ' + (g.result === 'W' ? 'ok' : 'bad'), `${g.result} ${g.score}`));
+      if (RK.has(g.opp)) { tr.classList.add('click'); tr.onclick = () => openTeam(g.opp); } tb.appendChild(tr); }
+    sc.appendChild(tb); wrap.appendChild(sc); }
+  // the rest of the season
+  const left = (dash.data('schedule').status === 'ok' ? cbb.rows('schedule') : []).filter(g => g.away === t || g.home === t);
+  if (left.length) {
+    let ew = 0; const rows = left.map(g => { const home = g.home === t, opp = home ? g.away : g.home, neu = g.neutral === 'yes', p = predictGame(g.away, g.home, neu);
+      const pw = p ? (home ? 1 - p.pAway : p.pAway) : null; if (pw != null) ew += pw;
+      return { g, opp, home, neu, p, pw, my: p ? (home ? p.ph : p.pa) : null, their: p ? (home ? p.pa : p.ph) : null }; });
+    const [w0, l0] = [res.filter(r => r.result === 'W').length, res.filter(r => r.result === 'L').length];
+    const pw = Math.round(ew), proj = `${w0 + pw}–${l0 + left.length - pw}`;
+    wrap.appendChild(el('h4', null, `Rest of the schedule · projected finish ${proj}`));
+    const sc = el('div', 'sh-scroll'), tb = el('table', 'sh-sched'); const hd = el('tr'); for (const [x, c] of [['Date'], ['Opponent'], [src, 'num'], ['Quad', 'num'], ['Our score', 'num'], ['Win %', 'num']]) hd.appendChild(el('th', c || null, x)); tb.appendChild(hd);
+    for (const x of rows) { const tr = el('tr', 'click'); tr.appendChild(el('td', 'muted', `${x.g.date}${x.g.conf ? '' : ''}`));
+      tr.appendChild(el('td', null, `${x.neu ? 'vs' : x.home ? 'vs' : '@'} ${x.opp}${x.neu ? ' (N)' : ''}${x.g.conf === 'yes' ? ' *' : ''}`));
+      const rkO = rankOf(x.opp); tr.appendChild(el('td', 'num muted', rkO ?? '—')); qcell(tr, quadOf(rkO, x.neu ? 'neutral' : x.home ? 'home' : 'away'));
+      tr.appendChild(el('td', 'num', x.p ? `${Math.round(x.my)}–${Math.round(x.their)}` : '—'));
+      tr.appendChild(el('td', 'num ' + (x.pw == null ? '' : x.pw >= 0.5 ? 'ok' : 'bad'), x.pw == null ? '—' : Math.round(x.pw * 100) + '%'));
+      tr.onclick = () => openGame(x.g.away, x.g.home, x.p ? `${Math.round(x.p.pa)}-${Math.round(x.p.ph)}` : null, { neutral: x.neu ? 'yes' : '', date: x.g.date, tip: x.g.tip }); tb.appendChild(tr); }
+    sc.appendChild(tb); wrap.appendChild(sc);
+    wrap.appendChild(el('div', 'muted small', '* conference game · (N) neutral site · tap a game for the full preview. Projected finish adds up each game\u2019s win chance.'));
+  }
+  return wrap;
+}
 function openTeam(t) {
   const r = cbb.rows('rankings').find(x => x.team === t) || {};
   const s = cbb.rows('stats').find(x => x.team === t) || {};
@@ -293,7 +344,7 @@ function openTeam(t) {
     const tb = el('table', 'sh-stats'); const hd = el('tr'); for (const x of ['', 'Team', 'Opponents']) hd.appendChild(el('th', null, x)); tb.appendChild(hd);
     for (const [lab, v, o] of rows) { if (v == null || v === '') continue; const tr = el('tr'); tr.appendChild(el('td', null, lab)); tr.appendChild(el('td', 'num', typeof v === 'number' ? (Math.abs(v) < 1 && v !== 0 ? v.toFixed(2) : String(+v.toFixed(1))) : v)); tr.appendChild(el('td', 'num muted', o == null || o === '' ? '' : String(+(+o).toFixed(1)))); tb.appendChild(tr); }
     b.appendChild(el('h4', null, 'Season stats')); b.appendChild(tb);
-    b.appendChild(lastFive(t));
+    b.appendChild(teamSchedule(t));
     const ups = cbb.rows('upcoming').filter(u => u.away === t || u.home === t);
     if (ups.length) {
       b.appendChild(el('h4', null, 'Coming up'));
@@ -375,7 +426,7 @@ dash.draw('units-legend', el => { el.replaceChildren(); const { out, empty } = u
   if (empty.length) { const sp = document.createElement('span'); sp.className = 'muted'; sp.textContent = empty.map(n => SLAB[n]).join(', ') + ': none graded yet'; el.appendChild(sp); } });
 dash.draw('units-chart', el => {
 el.replaceChildren(); const rows = cbb.rows('daily_units'); if (!rows.length) return;
-const W = Math.max(el.clientWidth || 600, 300), narrow = W < 560, H = narrow ? 280 : 300, m = { t: 14, r: narrow ? 14 : 128, b: 30, l: 44 };   // phones: totals listed under the chart
+const W = Math.max(el.clientWidth || 600, 300), narrow = W < 560, H = narrow ? 280 : 300, m = { t: 14, r: narrow ? 14 : 150, b: 30, l: 44 };   /* Rex, 12/8: room for the end labels inside the card */   // phones: totals listed under the chart
 const parse = d3.utcParse('%Y%m%d'), fmt = d3.utcFormat('%b %-d');
 const keys = ['0', ...[...new Set(rows.map(r => r.ymd))].sort()];
 const label = k => k === '0' ? 'Start' : fmt(parse(k));
@@ -384,7 +435,7 @@ const val = (s, k) => { if (k === '0') return 0; const r = rows.find(q => q.grou
 const vis = unitSeries().out.filter(o => !uHidden().has(o.s)).map(o => o.s); const ext = d3.extent([0, ...rows.filter(r => vis.includes(r.group)).map(r => r.units)]); const y = d3.scaleLinear([Math.min(ext[0], -1), Math.max(ext[1], 1)], [H - m.b, m.t]).nice();
 const svg = d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).style('overflow', 'visible');
 const every = Math.ceil(keys.length / Math.max(2, Math.floor((W - m.l - m.r) / 70)));
-svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(keys.filter((k, i) => i % every === 0 || i === keys.length - 1)).tickFormat(label).tickSizeOuter(0)).attr('font-size', null).attr('font-family', null).call(g => g.selectAll('text').attr('fill', 'var(--color-fg-muted)')).call(g => g.selectAll('line,path').attr('stroke', 'var(--cds-chart-axis)'));
+svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues((() => { const t = keys.filter((k, i) => i % every === 0); const L = keys.length - 1; if (t[t.length - 1] !== keys[L]) { if (L - keys.indexOf(t[t.length - 1]) < Math.max(2, every * 0.7)) t.pop(); t.push(keys[L]); } return t; })()).tickFormat(label).tickSizeOuter(0)).attr('font-size', null).attr('font-family', null).call(g => g.selectAll('text').attr('fill', 'var(--color-fg-muted)')).call(g => g.selectAll('line,path').attr('stroke', 'var(--cds-chart-axis)'));
 svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(v => (v > 0 ? '+' : '') + v + 'u')).attr('font-size', null).attr('font-family', null).call(g => g.select('.domain').remove()).call(g => g.selectAll('text').attr('fill', 'var(--color-fg-muted)')).call(g => g.selectAll('line').attr('x2', W - m.l - m.r).attr('stroke', 'var(--cds-chart-grid)'));
 svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(0)).attr('y2', y(0)).attr('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '4 3');
 const ends = [];
@@ -396,7 +447,7 @@ const last = pts[pts.length - 1]; svg.append('circle').attr('cx', x(last[0])).at
 ends.push({ i, s, names, v: last[1], y: y(last[1]), x: x(last[0]) }); });
 ends.sort((a, b) => a.y - b.y); for (let j = 1; j < ends.length; j++) if (ends[j].y - ends[j - 1].y < 20) ends[j].y = ends[j - 1].y + 20;
 for (let j = ends.length - 2; j >= 0; j--) if (ends[j].y > ends[j + 1].y - 20) ends[j].y = ends[j + 1].y - 20;   // keep the stack inside the chart
-if (!narrow) { ends.forEach(e => svg.append('text').attr('x', e.x + 8).attr('y', e.y).attr('dy', '0.32em').attr('fill', dash.colors[e.i]).attr('font-weight', e.i === 0 ? 600 : 400).text(`${cbb.signed(e.v)}u ` + e.names.map(n => n === 'STRONG + High' ? '⭐' : n === 'Rexpom picks' ? 'Rexpom' : n === "Rex's Bets" ? 'Rex' : n).join(' = '))); }
+if (!narrow) { ends.forEach(e => svg.append('text').attr('x', e.x + 8).attr('y', e.y).attr('dy', '0.32em').attr('fill', dash.colors[e.i]).attr('font-weight', e.i === 0 ? 600 : 400).text(`${cbb.signed(e.v)}u ` + e.names.map(n => n === 'STRONG + High' ? '⭐' : n === 'Rexpom picks' ? 'Rexpom' : n === "Rex's Bets" ? 'Rex' : String(n).replace(/^(🏀 )?Big Games$/, '🏀 Big').replace(/^📈 Overs$/, '📈 Overs').replace(/^📉 Unders$/, '📉 Unders')).join(' = '))); }
 else if (false) { const box = document.createElement('div'); box.className = 'u-vals'; ends.slice().sort((p, q) => q.v - p.v).forEach(e => { const d = document.createElement('span'); const sw = document.createElement('i'); sw.style.background = dash.colors[e.i]; d.append(sw, `${cbb.signed(e.v)}u ${e.names.map(n => SLAB[n] || n).join(' = ')}`); box.appendChild(d); }); el.appendChild(box); }
 const rule = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).attr('stroke', 'var(--color-fg-muted)').attr('stroke-dasharray', '3 3').attr('visibility', 'hidden');
 const dots = SERIES.map((s, i) => svg.append('circle').attr('r', 5).attr('fill', dash.colors[i]).attr('stroke', 'var(--color-panel)').attr('stroke-width', 2).attr('visibility', 'hidden'));

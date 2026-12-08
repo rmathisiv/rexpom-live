@@ -86,6 +86,10 @@ body { padding: clamp(12px, 3vw, 32px); }
 /* Track record tables: wrap text so nothing scrolls sideways */
 .cbb #record .scroll, .cbb #record .tbl-wrap { overflow-x: hidden; }
 .cbb #record table { width: 100%; table-layout: auto; }
+.cbb #record table th:last-child, .cbb #record table td:last-child { padding-right: 12px; }
+.cbb #record table th:first-child, .cbb #record table td:first-child { padding-left: 8px; }
+.cbb #record .card { overflow: hidden; }
+.cbb #record .scroll { overflow-x: auto; }
 .cbb #record td { white-space: nowrap; }
 .cbb #record table[data-tbl="record"] td:first-child,
 .cbb #record table[data-tbl="tracker"] td:nth-child(2), .cbb #record table[data-tbl="tracker"] td:nth-child(3), .cbb #record table[data-tbl="tracker"] td:nth-child(10),
@@ -196,6 +200,13 @@ body { padding: clamp(12px, 3vw, 32px); }
 .cbb .sh-title .tlink { font-size: 1em; font-weight: 700; }
 .cbb .tlink { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline dotted; cursor: pointer; }
 .cbb .sheet h4 { margin: 16px 0 6px; }
+.cbb .sh-sched { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cbb .sh-sched td, .cbb .sh-sched th { padding: 4px 6px; border-bottom: 1px solid var(--color-border-line); text-align: left; white-space: nowrap; }
+.cbb .sh-sched td.num, .cbb .sh-sched th.num { text-align: right; }
+.cbb .sh-sched tr.click { cursor: pointer; }
+.cbb .sh-sched .qd { display: inline-block; min-width: 22px; text-align: center; border-radius: 4px; font-size: 11px; padding: 0 3px; border: 1px solid var(--color-border-line); }
+.cbb .sh-sched .qd.q1 { border-color: #2e7d32; color: #2e7d32; } .cbb .sh-sched .qd.q4 { color: var(--color-fg-muted); }
+.cbb .sh-scroll { max-height: 360px; overflow-y: auto; }
 .cbb .sh-models, .cbb .sh-stats { width: 100%; border-collapse: collapse; }
 .cbb .sh-models th, .cbb .sh-models td, .cbb .sh-stats th, .cbb .sh-stats td { padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); text-align: left; }
 .cbb .sh-models td.num, .cbb .sh-stats td.num { text-align: right; }
@@ -303,7 +314,7 @@ body { padding: clamp(12px, 3vw, 32px); }
   .cbb .br-ff2 { grid-row: 5; text-align: left; }
   .cbb .br-ffrow { justify-content: flex-start; flex-wrap: wrap; gap: 10px; }
 }
-.cbb .slump { border-color: #ef5350; }
+.cbb .slump { border-color: #ef5350; margin-bottom: var(--cds-gap-md, 14px); }
 .cbb .slump p { margin: 2px 0; }
 .cbb tr.br-out td { color: var(--color-fg-muted); }
 .cbb tr.hl td { background: color-mix(in srgb, var(--color-ok) 12%, transparent); }
@@ -634,8 +645,10 @@ fn: (feed) => { const h = feed.find(r => r.sec === '#rankings') || {}; const ks 
 dash.calc('bracket', { inputs: ['feed'], title: 'Tournament projection', description: 'Quadrant records for every team and the projected 76-team field: automatic bids, at-large, seeds, Opening Round, last in and first out.',
 fn: (feed) => { const h = feed.find(r => r.sec === '#bracket') || {}; const ks = Object.keys(h).filter(k => k !== 'sec' && h[k]); const num = ['rank', 'wab', 'sos', 'q1w', 'bad', 'score', 'seed', 'overall', 'slot'];
 return feed.filter(r => r.sec === 'bracket').map(r => Object.fromEntries(ks.map(k => [h[k], num.includes(h[k]) ? (r[k] === '' ? null : Number(r[k])) : r[k]]))); } });
-dash.calc('recent', { inputs: ['feed'], title: 'Last five games', description: 'Each team\'s five most recent results.',
+dash.calc('recent', { inputs: ['feed'], title: 'Season results', description: 'Every team\'s results this season, newest first.',
 fn: (feed) => { const h = feed.find(r => r.sec === '#recent') || {}; const ks = Object.keys(h).filter(k => k !== 'sec' && h[k]); return feed.filter(r => r.sec === 'recent').map(r => Object.fromEntries(ks.map(k => [h[k], r[k]]))); } });
+dash.calc('schedule', { inputs: ['feed'], title: 'Rest of the schedule', description: 'Every remaining Division I game this season (the site predicts each one).',
+fn: (feed) => { const h = feed.find(r => r.sec === '#schedule') || {}; const ks = Object.keys(h).filter(k => k !== 'sec' && h[k]); return feed.filter(r => r.sec === 'schedule').map(r => Object.fromEntries(ks.map(k => [h[k], r[k]]))); } });
 dash.calc('upcoming', { inputs: ['feed'], title: 'Upcoming games', description: 'Our predictions for every game in the next three days.',
 fn: (feed) => { const h = feed.find(r => r.sec === '#upcoming') || {}; const ks = Object.keys(h).filter(k => k !== 'sec' && h[k]); return feed.filter(r => r.sec === 'upcoming').map(r => Object.fromEntries(ks.map(k => [h[k], h[k] === 'fav_pct' ? Number(r[k]) : r[k]]))); } });
 dash.calc('parlay', { inputs: ['feed'], title: 'Parlay builder', description: "Today's games with a power-conference team: both sides, our predicted margin, DraftKings' spread and moneyline.",
