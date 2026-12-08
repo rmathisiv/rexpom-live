@@ -135,6 +135,22 @@ body { padding: clamp(12px, 3vw, 32px); }
 .cbb .clip { display: inline-block; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cbb .clip-t { max-width: 130px; }
 .cbb .clip-l { max-width: 74px; }
+.cbb .qx .qx-row { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; }
+.cbb .qx .qx-bar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; }
+.cbb .qx .qx-bar span { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; white-space: nowrap; overflow: hidden; }
+.cbb .qx .q1 { background: #2e7d32; } .cbb .qx .q2 { background: #6a9f3a; } .cbb .qx .q3 { background: #c99a2e; } .cbb .qx .q4 { background: #b5543c; }
+.cbb .qx .qx-axis { display: flex; justify-content: space-between; margin-left: 78px; font-size: 10px; color: var(--color-fg-muted); }
+.cbb .qx-dist { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; margin: 12px 0 6px; }
+.cbb .qx-dist h5 { margin: 0 0 4px; font-size: 13px; }
+.cbb .qx-dist table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.cbb .qx-dist td, .cbb .qx-dist th { padding: 3px 6px; border-bottom: 1px solid var(--color-border-line); text-align: right; }
+.cbb .qx-dist td:first-child, .cbb .qx-dist th:first-child { text-align: left; }
+.cbb .qx-hist { display: flex; align-items: flex-end; gap: 3px; height: 100px; padding-top: 18px; }
+.cbb .qx .qx-bar small { font-size: inherit; }
+@media (max-width: 700px) { .cbb .qx .qx-bar small { display: none; } .cbb .qx .qx-row { grid-template-columns: 54px 1fr; } .cbb .qx .qx-axis { margin-left: 62px; } }
+.cbb .qx-hist div { flex: 1; background: #2e7d32; border-radius: 3px 3px 0 0; position: relative; min-height: 1px; }
+.cbb .qx-hist div span { position: absolute; top: -15px; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--color-fg-muted); }
+.cbb .qx-hlab { display: flex; gap: 3px; font-size: 10px; color: var(--color-fg-muted); } .cbb .qx-hlab span { flex: 1; text-align: center; }
 .cbb .gsearch { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; }
 .cbb .gsearch input { flex: 1; max-width: 520px; font: inherit; padding: 7px 12px; border: 1px solid var(--color-border-line); border-radius: 999px; background: var(--color-pane-bg, transparent); color: inherit; }
 .cbb .tbl-search[hidden] { display: none; }
@@ -478,6 +494,11 @@ body { padding: clamp(12px, 3vw, 32px); }
 <section id="rankings" data-page="rankings" hidden>
 <div class="card">
 <h2>Rankings &amp; odds — all 365 teams</h2><div class="note">Tap any team for its page.</div>
+<details class="how qx"><summary class="note">📊 How Quad wins work</summary>
+<p class="note">The NCAA committee sorts every game into one of four <b>Quadrants</b> by two things: the opponent's <b>NET rank</b> and <b>where</b> the game was played. Road games count for more, so the same opponent can be a Quad 1 game on the road and a Quad 2 game at home. Quad 1 wins are what build a résumé; Quad 3 and Quad 4 losses are what hurt one. Games against non-Division I teams don't count.</p>
+<div class="qx-bars" data-draw="qx-bars" data-source="bracket"></div>
+<div class="qx-dist" data-draw="qx-dist" data-source="bracket"></div>
+</details>
 <details class="how"><summary class="note">ℹ️ About this</summary><p class="note">Our rank by Net Rating (points per 100 possessions better than an average team), next to AP, KenPom and Torvik. A green bar and green AP number mark this week's AP Top 25; they don't line up with our order because the AP voters and our ratings disagree on some teams (click the AP header to sort by it). Season stats so far; click a header to sort. Champion = our title odds from 10,000 simulated seasons.</p></details>
 <div class="controls">
 <input type="search" class="rk-search" placeholder="Search team" aria-label="Search team">

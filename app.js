@@ -667,6 +667,39 @@ cbb.td(tr, g.score, 'muted'); cbb.td(tr, d3.format('.0f')(g.fav_pct) + '%', 'num
 makeExpandable(tr, 'u|' + g.date + '|' + g.away + '|' + g.home, g.away, g.home, g.score); }
 });
 
+/* ---- "How Quad wins work" explainer with this season's distribution (Rex, 12/8) ---- */
+dash.draw('qx-bars', box => {
+  box.replaceChildren(); const N = 365;
+  for (const [lab, loc] of [['Home', 'home'], ['Neutral', 'neutral'], ['Away', 'away']]) {
+    const c = QCUT[loc], segs = [[1, c[0]], [c[0] + 1, c[1]], [c[1] + 1, c[2]], [c[2] + 1, N]];
+    const row = el('div', 'qx-row'); row.appendChild(el('div', null, lab)); const bar = el('div', 'qx-bar');
+    segs.forEach(([a, b], i) => { const sp = el('span', 'q' + (i + 1), `Q${i + 1}`); sp.appendChild(el('small', null, ` · ${i === 3 ? a + '+' : a + '–' + b}`)); sp.style.width = ((b - a + 1) / N * 100) + '%'; sp.title = `Quad ${i + 1} ${lab.toLowerCase()} game: opponent NET ${a}–${b}`; bar.appendChild(sp); });
+    row.appendChild(bar); box.appendChild(row); }
+  const ax = el('div', 'qx-axis'); for (const t of ['NET 1', '100', '200', '300', '365']) ax.appendChild(el('span', null, t)); box.appendChild(ax);
+});
+dash.draw('qx-dist', box => {
+  box.replaceChildren(); if (dash.data('bracket').status !== 'ok') return;
+  const br = cbb.rows('bracket'); if (!br.length) return;
+  const wl = s => String(s || '0\u20130').split('\u2013').map(Number);
+  const groups = [['1–4 seeds', r => r.seed != null && r.seed <= 4], ['5–8 seeds', r => r.seed >= 5 && r.seed <= 8], ['Last 4 in', r => r.status === 'Last 4 in'], ['First 4 out', r => r.status === 'First 4 out'], ['Everyone else', r => r.seed == null && !/out$/.test(r.status || '')]];
+  const avg = (rs, f) => rs.length ? (rs.reduce((t, r) => t + f(r), 0) / rs.length).toFixed(1) : '—';
+  const t1 = el('div'); t1.appendChild(el('h5', null, 'What a résumé looks like right now'));
+  const tb = el('table'); const hd = el('tr'); for (const x of ['Group (teams)', 'Q1 W', 'Q2 W', 'Q3+Q4 L', 'NET']) hd.appendChild(el('th', null, x)); tb.appendChild(hd);
+  for (const [lab, f] of groups) { const rs = br.filter(f); const tr = el('tr');
+    for (const v of [`${lab} (${rs.length})`, avg(rs, r => wl(r.q1)[0]), avg(rs, r => wl(r.q2)[0]), avg(rs, r => wl(r.q3)[1] + wl(r.q4)[1]), avg(rs, r => r.rank)]) tr.appendChild(el('td', null, v));
+    tb.appendChild(tr); }
+  t1.appendChild(tb); t1.appendChild(el('div', 'note', 'Averages per team. Early in the season most games are non-conference Quad 3/4 games, so Quad 1 wins are scarce; they pile up once conference play starts.'));
+  const t2 = el('div'); const field = br.filter(r => r.seed != null); const maxW = Math.max(5, ...br.map(r => wl(r.q1)[0]));
+  t2.appendChild(el('h5', null, 'Quad 1 wins: how many teams have each count'));
+  const counts = Array.from({ length: maxW + 1 }, (_, k) => br.filter(r => wl(r.q1)[0] === k).length), inF = Array.from({ length: maxW + 1 }, (_, k) => field.filter(r => wl(r.q1)[0] === k).length);
+  const top = Math.max(...counts); const h = el('div', 'qx-hist'), lab = el('div', 'qx-hlab');
+  counts.forEach((n, k) => { const d = el('div'); d.style.height = (n / top * 100) + '%'; d.style.opacity = k === 0 ? .45 : 1; d.title = `${n} teams with ${k} Quad 1 win${k === 1 ? '' : 's'} (${inF[k]} in the projected field)`; d.appendChild(el('span', null, String(n))); h.appendChild(d); lab.appendChild(el('span', null, String(k))); });
+  t2.append(h, lab);
+  const tot = [1, 2, 3, 4].map(q => br.reduce((t, r) => { const [w, l] = wl(r['q' + q]); return t + w + l; }, 0) / 2);
+  const all = tot.reduce((a, b) => a + b, 0) || 1;
+  t2.appendChild(el('div', 'note', `Games played so far by quad: ${tot.map((n, i) => `Q${i + 1} ${Math.round(n / all * 100)}%`).join(' · ')}. Hover a bar for how many of those teams are in the projected field.`));
+  box.append(t1, t2);
+});
 /* ---- site-wide search: a team opens its profile, "A vs B" / "A @ B" opens the matchup (Rex, 12/8) ---- */
 const GS_ALIAS = { unc: 'North Carolina', uk: 'Kentucky', ku: 'Kansas', uva: 'Virginia', ucla: 'UCLA', usc: 'USC', lsu: 'LSU', byu: 'BYU', tcu: 'TCU', smu: 'SMU', vcu: 'VCU', unlv: 'UNLV', ucf: 'UCF', uconn: 'UConn',
   ncst: 'NC State', 'nc state': 'NC State', 'n.c. state': 'NC State', pitt: 'Pittsburgh', cuse: 'Syracuse', zags: 'Gonzaga', nova: 'Villanova', 'ole miss': 'Ole Miss', bama: 'Alabama', osu: 'Ohio State', msu: 'Michigan State',
