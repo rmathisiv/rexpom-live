@@ -478,7 +478,7 @@ if (rexpom.isOwner) rexpomKeepGrades(cbb.rows('bets'));
 // ---- rankings ----
 let rkSort = { key: 'rank', dir: 1 }, rkQ = '', rkConf = '', rkAp = false;
 document.querySelectorAll('.rk-ap').forEach(c => c.addEventListener('change', () => { rkAp = c.checked; if (rkAp && rkSort.key === 'rank') { rkSort = { key: 'ap', dir: 1 }; } else if (!rkAp && rkSort.key === 'ap') { rkSort = { key: 'rank', dir: 1 }; } dash.draw('rk-body'); }));
-const LOWBEST = ['rank', 'ap', 'kenpom', 'torvik', 'def', 'oefg', 'to', 'team', 'conf'];
+const LOWBEST = ['rank', 'ap', 'kenpom', 'torvik', 'netrk', 'seed', 'bad', 'def', 'oefg', 'to', 'team', 'conf'];
 document.querySelectorAll('th[data-sort]').forEach(th => th.addEventListener('click', () => {
 const k = th.dataset.sort; rkSort = rkSort.key === k ? { key: k, dir: -rkSort.dir } : { key: k, dir: LOWBEST.includes(k) ? 1 : -1 };
 document.querySelectorAll('th[data-sort]').forEach(h => h.setAttribute('aria-sort', h.dataset.sort === rkSort.key ? (rkSort.dir > 0 ? 'ascending' : 'descending') : 'none'));
@@ -492,14 +492,20 @@ sel.onchange = () => { rkConf = sel.value; dash.draw('rk-body'); };
 });
 dash.draw('rk-body', el => {
 el.replaceChildren(); if (cbb.failed(el, 'rankings')) return;
-let rows = cbb.rows('rankings').filter(r => (!rkQ || String(r.team).toLowerCase().includes(rkQ)) && (!rkConf || r.conf === rkConf) && (!rkAp || r.ap));
+const BR = new Map((dash.data('bracket').status === 'ok' ? cbb.rows('bracket') : []).map(b => [b.team, b]));   // Rex, 12/8: NET, quads, seed
+const isNet = [...BR.values()].some(b => b.rank_src === 'NET');
+let rows = cbb.rows('rankings').filter(r => (!rkQ || String(r.team).toLowerCase().includes(rkQ)) && (!rkConf || r.conf === rkConf) && (!rkAp || r.ap))
+  .map(r => { const b = BR.get(r.team) || {}; return { ...r, netrk: isNet ? b.rank : null, q1: b.q1, q2: b.q2, q3: b.q3, q4: b.q4, q1w: b.q1w, bad: b.bad, wab: b.wab, seed: b.seed ?? null, opening: b.opening, status: b.status }; });
 const k = rkSort.key, d = rkSort.dir; rows = rows.slice().sort((a, b) => { const va = a[k], vb = b[k]; if (va == null || va === '') return 1; if (vb == null || vb === '') return -1; return (typeof va === 'string' ? va.localeCompare(vb) : va - vb) * d; });
 const f1 = v => v == null ? '—' : d3.format('.1f')(v);
 for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key = r.team; if (r.ap) tr.className = 'ap';
 { const c = cbb.td(tr, String(r.rank), 'num');
   if (r.move) { const m = document.createElement('span'); m.className = 'mv ' + (r.move > 0 ? 'up' : 'down'); m.textContent = (r.move > 0 ? '▲' : '▼') + Math.abs(r.move); m.title = (r.move > 0 ? 'Up ' : 'Down ') + Math.abs(r.move) + ' since the previous day'; c.append(m); } }
-const apc = cbb.td(tr, '', 'num'); if (r.ap) { apc.textContent = ''; const b = document.createElement('span'); b.className = 'apb'; b.textContent = r.ap; apc.appendChild(b); } cbb.td(tr, r.kenpom ?? '', 'num'); cbb.td(tr, r.torvik ?? '', 'num muted');
+const apc = cbb.td(tr, '', 'num'); if (r.ap) { apc.textContent = ''; const b = document.createElement('span'); b.className = 'apb'; b.textContent = r.ap; apc.appendChild(b); } cbb.td(tr, r.kenpom ?? '', 'num'); cbb.td(tr, r.torvik ?? '', 'num muted'); cbb.td(tr, r.netrk ?? '—', 'num');
 const t = cbb.td(tr, r.team); t.style.fontWeight = '600'; cbb.td(tr, r.conf, 'muted'); cbb.td(tr, r.record); cbb.td(tr, r.conf_record ?? '', 'muted');
+for (const q of ['q1', 'q2', 'q3', 'q4']) { const v = r[q] || '—'; const [w, l] = String(v).split('\u2013').map(Number); const c = cbb.td(tr, v, 'num' + (!(w + l) ? ' muted' : '')); if (q === 'q1' && w > 0) c.classList.add('ok'); if ((q === 'q3' || q === 'q4') && l > 0) c.classList.add('bad'); }
+cbb.td(tr, r.wab == null ? '—' : cbb.signed(r.wab), 'num');
+{ const c = cbb.td(tr, r.seed == null ? '' : String(r.seed) + (r.opening === 'yes' ? ' 🎟' : ''), 'num'); if (r.status) c.title = r.status; if (/out$/.test(r.status || '')) { c.textContent = 'out'; c.classList.add('muted'); } }
 cbb.td(tr, r.net == null ? '—' : (r.net > 0 ? '+' : '') + d3.format('.1f')(r.net), 'num ' + (r.net >= 0 ? 'ok' : 'bad')); cbb.td(tr, f1(r.off), 'num'); cbb.td(tr, f1(r.def), 'num'); cbb.td(tr, f1(r.pace), 'num');
 cbb.td(tr, f1(r.efg), 'num'); cbb.td(tr, f1(r.oefg), 'num'); cbb.td(tr, f1(r.to), 'num'); cbb.td(tr, f1(r.orb), 'num'); cbb.td(tr, f1(r.p3), 'num');
 cbb.td(tr, r.conf_tier, cbb.tierCls(r.conf_tier)); cbb.td(tr, r.champ == null ? '—' : cbb.pct(r.champ), 'num'); cbb.td(tr, r.vegas == null ? '—' : cbb.pct(r.vegas), 'num muted'); el.appendChild(tr); }
@@ -624,9 +630,43 @@ el.hidden = false; const h = document.createElement('h2'); h.textContent = '⚠�
 for (const b of bad) { const p = document.createElement('p'); p.textContent = b; el.appendChild(p); }
 const n = document.createElement('p'); n.className = 'note'; n.textContent = 'Thirty bets is a small sample, so this is a heads-up to watch the tier, not a reason to drop it yet. Big Games were dropped after a stretch like this.'; el.appendChild(n);
 });
+/* ---- the projected bracket, drawn as four regions (Rex, 12/8) ---- */
+var brView = 'bracket', brConf = '';
+dash.draw('br-bracket', box => {
+box.replaceChildren(); brShow(); if (dash.data('bracket').status !== 'ok') return;
+const field = cbb.rows('bracket').filter(r => r.slot != null && (!brConf || true));
+if (!field.length) { box.textContent = 'No projection yet — it appears after the next data pull.'; return; }
+const bySlot = new Map(); for (const r of field) { if (!bySlot.has(r.slot)) bySlot.set(r.slot, []); bySlot.get(r.slot).push(r); }
+const slots = [...bySlot.keys()].sort((a, b) => a - b);
+const REG = ['East', 'West', 'South', 'Midwest'], reg = REG.map(() => ({}));
+slots.forEach((s, i) => { const line = Math.floor(i / 4) + 1, k = i % 4, ri = line % 2 ? k : 3 - k;   // S-curve: snake the seed lines across regions
+  reg[ri][line] = bySlot.get(s).sort((a, b) => a.overall - b.overall); });
+const PAIRS = [[1, 16], [8, 9], [5, 12], [4, 13], [6, 11], [3, 14], [7, 10], [2, 15]];
+const line = (seed, teams, fav) => { const d = document.createElement('div'); d.className = 'br-team' + (fav ? ' fav' : '');
+  const sd = document.createElement('span'); sd.className = 'sd'; sd.textContent = seed; d.appendChild(sd);
+  const nm = document.createElement('span'); nm.className = 'nm';
+  if (!teams || !teams.length) nm.textContent = '—';
+  else teams.forEach((t, i) => { if (i) nm.append(' / '); nm.append(teamBadge(t.team), ' ', t.team); });
+  d.appendChild(nm);
+  if (teams && teams.length === 1) { const rc = document.createElement('span'); rc.className = 'rc'; rc.textContent = teams[0].record; d.appendChild(rc); d.dataset.key = teams[0].team; d.title = `${teams[0].team} · ${teams[0].conf} · ${teams[0].rank_src} ${teams[0].rank} · Q1 ${teams[0].q1} · ${teams[0].status}`; }
+  else if (teams && teams.length === 2) d.title = 'Opening Round: ' + teams.map(t => `${t.team} (${t.record})`).join(' vs ');
+  return d; };
+REG.forEach((name, ri) => { const col = document.createElement('div'); col.className = 'br-region';
+  const h = document.createElement('h3'); h.textContent = name + ' Region'; col.appendChild(h);
+  for (const [hi, lo] of PAIRS) { const g = document.createElement('div'); g.className = 'br-game';
+    const A = reg[ri][hi], B = reg[ri][lo];
+    g.append(line(hi, A, true), line(lo, B, false));
+    const or = [A, B].find(x => x && x.length === 2); if (or) { const n = document.createElement('div'); n.className = 'br-or'; n.textContent = '🎟 Opening Round game decides this spot'; g.appendChild(n); }
+    col.appendChild(g); }
+  box.appendChild(col); });
+const ff = document.createElement('div'); ff.className = 'br-ff note';
+ff.textContent = 'Regions are filled by the S-curve (the overall seed list snaked across the four regions). The real committee also moves teams to keep conference rivals apart and near home; this doesn\u2019t. Tap a team to open it.';
+box.appendChild(ff);
+box.querySelectorAll('.br-team[data-key]').forEach(d => d.addEventListener('click', () => { openTeam(d.dataset.key); }));
+});
 /* ---- tournament projection + quadrant records (Rex, 12/7) ---- */
-let brView = 'field', brConf = '';
-document.querySelectorAll('.br-view').forEach(s => s.addEventListener('change', () => { brView = s.value; dash.draw('br-body'); }));
+function brShow() { document.querySelectorAll('.br-bracket').forEach(e => { e.hidden = brView !== 'bracket'; }); document.querySelectorAll('.br-list').forEach(e => { e.hidden = brView === 'bracket'; const s = e.previousElementSibling; if (s && s.classList.contains('tbl-search')) s.hidden = brView === 'bracket'; }); }
+document.querySelectorAll('.br-view').forEach(s => s.addEventListener('change', () => { brView = s.value; brShow(); dash.draw('br-body'); dash.draw('br-bracket'); }));
 document.querySelectorAll('.br-conf').forEach(s => s.addEventListener('change', () => { brConf = s.value; dash.draw('br-body'); }));
 dash.draw('br-body', body => {
 body.replaceChildren(); if (cbb.failed(body, 'bracket')) return;
