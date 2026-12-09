@@ -186,6 +186,11 @@ body { padding: clamp(12px, 3vw, 32px); }
 .cbb .tr-x { font: inherit; background: none; border: 0; color: var(--color-fg-muted); cursor: pointer; padding: 0 4px; font-size: 15px; line-height: 1; }
 .cbb .tr-cmp { display: inline-flex; gap: 8px; font-size: 11.5px; font-weight: 600; }
 .cbb .tc-read .tc-v { margin-right: 8px; }
+.cbb .pl-swaps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cbb .pl-swaps > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.cbb .pl-swaps > div[hidden] { display: none; }
+.cbb .pl-removed { display: flex; align-items: center; justify-content: space-between; gap: 8px; opacity: .65; font-size: 13px; text-decoration: none; }
+.cbb .pl-removed span { text-decoration: line-through; }
 .cbb .gsearch { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; }
 .cbb .gsearch input { flex: 1; max-width: 520px; font: inherit; padding: 7px 12px; border: 1px solid var(--color-border-line); border-radius: 999px; background: var(--color-pane-bg, transparent); color: inherit; }
 .cbb .tbl-search[hidden] { display: none; }

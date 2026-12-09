@@ -1061,21 +1061,28 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
     : r.dk_line - r.now_line <= -1);
 
   // Rex, 11/27: any open leg can be swapped; legs that moved against us show the choices right away, others behind a small "⇄ Swap" button
-  const swapBox = (alts, pick, open) => {
+  const swapBox = (alts, pick, open, remove) => {
     const box = document.createElement('div'); box.className = 'pl-swaps owner-only';
     const list = document.createElement('div'); list.hidden = !open;
+    if (remove) { const x = document.createElement('button'); x.type = 'button'; x.className = 'mini'; x.textContent = '✕ Remove leg'; x.title = 'Drop this leg from the parlay (you can put it back)';
+      x.onclick = ev => { ev.stopPropagation(); remove(); }; box.appendChild(x); }   // Rex, 12/9: drop a leg when no swap looks good
     for (const c of alts) { const sb = document.createElement('button'); sb.type = 'button'; sb.className = 'mini'; sb.textContent = `Swap → ${legName(c.bet)} (${pct(c.p)})`;
       sb.onclick = ev => { ev.stopPropagation(); pick(c); }; list.appendChild(sb); }
-    if (!open) { const t = document.createElement('button'); t.type = 'button'; t.className = 'mini'; t.textContent = '⇄ Swap';
+    if (!open && alts.length) { const t = document.createElement('button'); t.type = 'button'; t.className = 'mini'; t.textContent = '⇄ Swap';
       t.onclick = ev => { ev.stopPropagation(); list.hidden = !list.hidden; t.textContent = list.hidden ? '⇄ Swap' : 'Cancel'; }; box.appendChild(t); }
     box.appendChild(list); return box; };
+  const removedRow = (r, putBack) => { const d = document.createElement('div'); d.className = 'pl-leg pl-removed';
+    const b = document.createElement('span'); b.textContent = `✕ Removed: ${legName(r.bet)}`; if (r.team) b.prepend(teamBadge(r.team), ' ');
+    const u = document.createElement('button'); u.type = 'button'; u.className = 'mini owner-only'; u.textContent = 'Put back'; u.onclick = ev => { ev.stopPropagation(); putBack(); };
+    d.append(b, u); return d; };
   dash.draw('potd-card', el => {
     el.replaceChildren(); if (cbb.failed(el, 'potd')) return;
     const orig = cbb.rows('potd');
     if (!orig.length) { el.textContent = "No parlay today: not enough big games with an edge on the board."; return; }
     const swaps = getSwaps();
     const pool = candidates(new Set());
-    const legs = orig.map(r => { const g = swaps[r.game]; const rep = g && pool.find(c => c.game === g); return rep ? Object.assign({}, rep, { replaced: r }) : r; });
+    const legs = orig.filter(r => swaps[r.game] !== '-').map(r => { const g = swaps[r.game]; const rep = g && pool.find(c => c.game === g); return rep ? Object.assign({}, rep, { replaced: r }) : r; });
+    const removed = orig.filter(r => swaps[r.game] === '-');
     const used = new Set([...legs, ...orig].flatMap(r => [r.game, String(r.game).split(' @ ').reverse().join(' @ ')]));
     let pAll = 1, dk = 1, priced = true;
     for (const r of legs) {
@@ -1101,14 +1108,16 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
         d.appendChild(u);
       } else if (!r.res) {
         const alts = candidates(used).slice(0, 3);
-        if (alts.length) d.appendChild(swapBox(alts, c => { const s = getSwaps(); s[r.game] = c.game; setSwaps(s); }, movedAgainst(r)));
+        const rm = legs.length > 2 ? () => { const s = getSwaps(); s[r.game] = '-'; setSwaps(s); } : null;
+        if (alts.length || rm) d.appendChild(swapBox(alts, c => { const s = getSwaps(); s[r.game] = c.game; setSwaps(s); }, movedAgainst(r) && alts.length > 0, rm));
       }
       if (r.res) d.classList.add(r.res === 'W' ? 'leg-w' : r.res === 'L' ? 'leg-l' : 'leg-p');
       const [aw, hm] = String(r.game).split(' @ ');
       d.addEventListener('click', ev => { if (ev.target.closest('button,input')) return; openGame(aw, hm, r.proj); });
       el.appendChild(d);
     }
-    const nSwap = legs.filter(r => r.replaced).length;
+    for (const r of removed) el.appendChild(removedRow(r, () => { const s = getSwaps(); delete s[r.game]; setSwaps(s); }));
+    const nSwap = legs.filter(r => r.replaced).length + removed.length;
     const sum = document.createElement('div'); sum.className = 'pl-sum';
     const nW = legs.filter(r => r.res === 'W').length, nL = legs.filter(r => r.res === 'L').length;
     const status = nSwap ? '' : nL ? `❌ Lost (${nW} of ${legs.length} legs hit)` : nW === legs.length ? '✅ Won' : nW ? `${nW} of ${legs.length} legs hit so far` : '';
@@ -1145,8 +1154,9 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
       const mine = rexpom.bets.filter(b => /^Longshot parlay/.test(b.type || '') && b.ymd === ymdT && b.stake > 0).pop();
       if (mine) { const taken = String(mine.game || '').split(' · '); const has = team => taken.some(t => t.startsWith(team + ' '));
         const origTeams = new Set(orig.map(r => r.team)), usedRep = new Set();
-        for (const r of orig) { if (has(r.team)) continue; const c = pool.find(c => !origTeams.has(c.team) && !usedRep.has(c.game) && has(c.team)); if (c) { usedRep.add(c.game); swaps[r.game] = c.game; } } } }
-    const legs = orig.map(r => { const g = swaps[r.game]; const rep = g && pool.find(c => c.game === g); return rep ? Object.assign({}, rep, { replaced: r }) : r; });
+        for (const r of orig) { if (has(r.team)) continue; const c = pool.find(c => !origTeams.has(c.team) && !usedRep.has(c.game) && has(c.team)); if (c) { usedRep.add(c.game); swaps[r.game] = c.game; } else swaps[r.game] = '-'; } } }
+    const legs = orig.filter(r => swaps[r.game] !== '-').map(r => { const g = swaps[r.game]; const rep = g && pool.find(c => c.game === g); return rep ? Object.assign({}, rep, { replaced: r }) : r; });
+    const removed = orig.filter(r => swaps[r.game] === '-');
     const used = new Set([...legs, ...orig].flatMap(r => [r.game, String(r.game).split(' @ ').reverse().join(' @ ')]));   // never offer a game we swapped out
     let pAll = 1;
     for (const r of legs) {
@@ -1169,16 +1179,18 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
         d.appendChild(u);
       } else if (!r.res) {
         const alts = candidates(used, LS).slice(0, 3);
-        if (alts.length) d.appendChild(swapBox(alts, c => { const s = get2(); s[r.game] = c.game; set2(s); }, r.now_line != null && r.dk_line - r.now_line <= -1));
+        const rm = legs.length > 2 ? () => { const s = get2(); s[r.game] = '-'; set2(s); } : null;
+        if (alts.length || rm) d.appendChild(swapBox(alts, c => { const s = get2(); s[r.game] = c.game; set2(s); }, alts.length > 0 && r.now_line != null && r.dk_line - r.now_line <= -1, rm));
       }
       if (r.res) d.classList.add(r.res === 'W' ? 'leg-w' : r.res === 'L' ? 'leg-l' : 'leg-p');
       const [aw, hm] = String(r.game).split(' @ ');
       d.addEventListener('click', ev => { if (ev.target.closest('button,input')) return; openGame(aw, hm, r.proj); });
       el.appendChild(d);
     }
+    for (const r of removed) el.appendChild(removedRow(r, () => { const s = get2(); delete s[r.game]; set2(s); }));
     const nW = legs.filter(r => r.res === 'W').length, nL = legs.filter(r => r.res === 'L').length;
     const status = nL ? `❌ Lost (${nW} of ${legs.length} legs hit)` : nW === legs.length ? '✅ Won' : nW ? `${nW} of ${legs.length} legs hit so far` : '';
-    const warn = legs.filter(r => !r.replaced && !r.res && r.now_line != null && r.dk_line - r.now_line <= -1).length, nSw = legs.filter(r => r.replaced).length;
+    const warn = legs.filter(r => !r.replaced && !r.res && r.now_line != null && r.dk_line - r.now_line <= -1).length, nSw = legs.filter(r => r.replaced).length + removed.length;
     let t = (status && !nSw ? status + ' · ' : '') + `Hits ~${Math.round(100 * pAll)}% · worth it at ${amer(pAll)} or better · 0.1–0.25u`;
     if (warn) t = `⚠ ${warn} leg${warn > 1 ? 's' : ''} moved against us · ` + t;
     const sum = document.createElement('div'); sum.className = 'pl-sum'; sum.textContent = t; el.appendChild(sum);
@@ -1186,7 +1198,7 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
       const today = cbb.rows('picks')[0], date = today ? today.date : one('meta', { key: 'date' }, 'value', v => v || '');
       const row = document.createElement('div'); row.className = 'pl-stake';
       const lab = document.createElement('b'); lab.textContent = 'My bet: ';
-      row.append(lab, window.rexpomStakeBox({ date, game: legs.map(r => r.bet).join(' · '), type: nSw ? 'Longshot parlay (swapped)' : 'Longshot parlay', bet: `🚀 ${legs.length}-leg longshot${nSw ? ' (swapped)' : ''}`,
+      row.append(lab, window.rexpomStakeBox({ date, game: legs.map(r => r.bet).join(' · '), type: nSw ? 'Longshot parlay (swapped)' : 'Longshot parlay', bet: `🚀 ${legs.length}-leg longshot${nSw ? (removed.length && nSw === removed.length ? '' : ' (swapped)') : ''}`,
         price: Math.round(100 * (1 - pAll) / pAll), size: 0.1, flag: 'Parlay' }));
       el.appendChild(row);
     }
