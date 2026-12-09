@@ -700,29 +700,33 @@ dash.draw('qx-dist', box => {
   t2.appendChild(el('div', 'note', `Games played so far by quad: ${tot.map((n, i) => `Q${i + 1} ${Math.round(n / all * 100)}%`).join(' · ')}. Hover a bar for how many of those teams are in the projected field.`));
   box.append(t1, t2);
 });
-/* ---- small interactive line chart: drag or hover to read any day (Rex, 12/9) ---- */
+/* ---- small interactive line chart: drag or hover to read any day; several teams can share one chart (Rex, 12/9) ---- */
 function trendChart(pts, o) {
-  // pts: [{ymd, v}] oldest first; o: {invert, fmt, color, h, group, label}
-  const W = 300, H = o.h || 34, pad = 3, wrap = el('div', 'tc'); if (pts.length < 2) return wrap;
-  const vs = pts.map(p => p.v), lo = Math.min(...vs), hi = Math.max(...vs), sp = hi - lo || 1;
-  const X = i => pad + i / (pts.length - 1) * (W - 2 * pad), Y = v => { const f = (v - lo) / sp; return pad + (o.invert ? f : 1 - f) * (H - 2 * pad); };
+  // pts: [{ymd, v}] oldest first, or o.series: [{name, color, pts}]; o: {invert, fmt, color, h, group}
+  const series = o.series || [{ name: '', color: o.color || '#4a90d9', pts }];
+  const W = 300, H = o.h || 34, pad = 4, wrap = el('div', 'tc');
+  const days = [...new Set(series.flatMap(s => s.pts.map(p => p.ymd)))].sort(); if (days.length < 2) return wrap;
+  const vs = series.flatMap(s => s.pts.map(p => p.v)), lo = Math.min(...vs), hi = Math.max(...vs), sp = hi - lo || 1;
+  const X = ymd => pad + days.indexOf(ymd) / (days.length - 1) * (W - 2 * pad), Y = v => { const f = (v - lo) / sp; return pad + (o.invert ? f : 1 - f) * (H - 2 * pad); };
   const NS = 'http://www.w3.org/2000/svg', sv = document.createElementNS(NS, 'svg'); sv.setAttribute('viewBox', `0 0 ${W} ${H}`); sv.setAttribute('preserveAspectRatio', 'none'); sv.setAttribute('class', 'tc-svg'); sv.style.height = H + 'px';
-  const path = document.createElementNS(NS, 'path'); path.setAttribute('d', pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join('')); path.setAttribute('fill', 'none'); path.setAttribute('stroke', o.color || '#4a90d9'); path.setAttribute('stroke-width', '2'); path.setAttribute('vector-effect', 'non-scaling-stroke'); sv.appendChild(path);
+  for (const s of series) { if (s.pts.length < 1) continue; const path = document.createElementNS(NS, 'path'); path.setAttribute('d', s.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.ymd).toFixed(1)},${Y(p.v).toFixed(1)}`).join('')); path.setAttribute('fill', 'none'); path.setAttribute('stroke', s.color); path.setAttribute('stroke-width', series.length > 1 && s !== series[0] ? '1.6' : '2.2'); path.setAttribute('vector-effect', 'non-scaling-stroke'); sv.appendChild(path); }
   const rule = document.createElementNS(NS, 'line'); rule.setAttribute('y1', 0); rule.setAttribute('y2', H); rule.setAttribute('stroke', 'currentColor'); rule.setAttribute('stroke-opacity', '.45'); rule.setAttribute('vector-effect', 'non-scaling-stroke'); rule.style.display = 'none'; sv.appendChild(rule);
-  const dot = el('span', 'tc-dot'); dot.style.background = o.color || '#4a90d9'; dot.style.display = 'none';
+  const box = el('div', 'tc-box'); box.appendChild(sv);
+  const dots = series.map(s => { const d = el('span', 'tc-dot'); d.style.background = s.color; d.style.display = 'none'; box.appendChild(d); return d; });
   const read = el('div', 'tc-read', ' ');
   const fmtD = k => `${+k.slice(4, 6)}/${+k.slice(6)}`;
-  const show = i => { if (i == null) { rule.style.display = 'none'; dot.style.display = 'none'; read.textContent = ' '; read.classList.remove('on'); return; }
-    const p = pts[i]; rule.setAttribute('x1', X(i)); rule.setAttribute('x2', X(i)); rule.style.display = '';
-    dot.style.display = ''; dot.style.left = (X(i) / W * 100) + '%'; dot.style.top = Y(p.v) + 'px'; read.textContent = `${fmtD(p.ymd)}: ${o.fmt ? o.fmt(p.v) : p.v}`; read.classList.add('on'); };
-  const at = ymd => { const i = pts.findIndex(p => p.ymd === ymd); return i < 0 ? null : i; };
-  const idx = e => { const r = sv.getBoundingClientRect(); const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); return Math.round(f * (pts.length - 1)); };
-  const move = e => { const i = idx(e); if (o.group) o.group.forEach(f => f(pts[i].ymd)); else show(i); };
+  const show = ymd => { if (ymd == null || !days.includes(ymd)) { rule.style.display = 'none'; dots.forEach(d => { d.style.display = 'none'; }); read.textContent = ' '; read.classList.remove('on'); return; }
+    rule.setAttribute('x1', X(ymd)); rule.setAttribute('x2', X(ymd)); rule.style.display = ''; read.replaceChildren(fmtD(ymd) + ': '); read.classList.add('on');
+    series.forEach((s, i) => { const p = s.pts.find(q => q.ymd === ymd); const d = dots[i]; if (!p) { d.style.display = 'none'; return; }
+      d.style.display = ''; d.style.left = (X(ymd) / W * 100) + '%'; d.style.top = Y(p.v) + 'px';
+      const lb = series.length > 1 || o.labels; const v = el('span', 'tc-v', (lb ? (s.short || s.name) + ' ' : '') + (o.fmt ? o.fmt(p.v) : p.v)); if (lb) v.style.color = s.color; read.appendChild(v); }); };
+  const idx = e => { const r = sv.getBoundingClientRect(); const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); return days[Math.round(f * (days.length - 1))]; };
+  const move = e => { const k = idx(e); if (o.group) o.group.forEach(f => f(k)); else show(k); };
   const leave = () => { if (o.group) o.group.forEach(f => f(null)); else show(null); };
   sv.addEventListener('pointerdown', e => { sv.setPointerCapture(e.pointerId); move(e); });
   sv.addEventListener('pointermove', move); sv.addEventListener('pointerup', leave); sv.addEventListener('pointerleave', leave); sv.addEventListener('pointercancel', leave);
-  if (o.group) o.group.push(ymd => show(ymd == null ? null : at(ymd)));
-  const box = el('div', 'tc-box'); box.append(sv, dot); wrap.append(box, read); return wrap;
+  if (o.group) o.group.push(show);
+  wrap.append(box, read); return wrap;
 }
 /* ---- my team: a favorite the site remembers (this browser), with recent movement (Rex, 12/9) ---- */
 const FAV_KEY = 'rexpomFavTeam';
@@ -736,7 +740,7 @@ dash.draw('myteam', box => {
     const go = () => { const t = gsFind(i.value); if (t) favSet(t); }; i.addEventListener('change', go); i.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); return i; };
   if (!me) { head.append(el('h2', null, '⭐ My team'), el('span', 'muted', 'Pick your team and the site will keep it here with its latest moves.')); const a = el('div', 'mt-actions'); a.appendChild(picker('Choose a team…')); head.appendChild(a); return; }
   const H = (dash.data('team_hist').status === 'ok' ? cbb.rows('team_hist') : []).filter(r => r.team === fav).sort((a, b) => a.ymd.localeCompare(b.ymd));
-  const h2 = el('h2'); h2.append('⭐ ', teamBadge(fav), ' ', fav); head.appendChild(h2);
+  const h2 = el('h2', 'mt-name'); h2.append('⭐ ', teamBadge(fav), ' ', fav); h2.title = `Open ${fav}'s page`; h2.setAttribute('role', 'button'); h2.tabIndex = 0; h2.onclick = () => openTeam(fav); h2.onkeydown = e => { if (e.key === 'Enter') openTeam(fav); }; head.appendChild(h2);
   head.appendChild(el('span', 'muted', `${me.record} · ${me.conf}${me.conf_record ? ' (' + me.conf_record + ')' : ''}`));
   const act = el('div', 'mt-actions'); const open = el('button', 'refresh-btn', 'Team page'); open.type = 'button'; open.onclick = () => openTeam(fav);
   const ch = picker('Change team…'); act.append(open, ch); head.appendChild(act);
@@ -778,33 +782,54 @@ dash.draw('myteam', box => {
   if (gm.children.length) box.appendChild(gm);
   box.appendChild(el('div', 'note', 'Saved in this browser. 1d = since yesterday, 7d = past week. ▲ = better (higher rank, more points scored, fewer allowed); tempo arrows just show faster or slower. Lines show the last 30 days, with up meaning better: drag across one to read any day.'));
 });
-/* ---- Stats page: rating and rank trends for any team, linked crosshair (Rex, 12/9) ---- */
-var trTeam = '';
+/* ---- Stats page: rating and rank trends, compare up to 4 teams on the same charts (Rex, 12/9) ---- */
+var trTeam = '', trCmp = [];
+const TR_PAL = ['#4a90d9', '#f39c12', '#9b59b6', '#1abc9c', '#e74c3c', '#2ecc71'];
 dash.draw('trends', box => {
   box.replaceChildren(); if (dash.data('team_hist').status !== 'ok' || dash.data('rankings').status !== 'ok') return;
-  const team = trTeam || favGet() || (cbb.rows('rankings')[0] || {}).team; const me = cbb.rows('rankings').find(r => r.team === team) || {};
-  const head = el('div', 'mt-head'); const h2 = el('h2'); h2.append('📈 Trends · ', teamBadge(team), ' ', team); head.appendChild(h2);
-  head.appendChild(el('span', 'muted', `${me.record || ''} · ${me.conf || ''}`));
-  const act = el('div', 'mt-actions'); const i = document.createElement('input'); i.className = 'mt-pick'; i.type = 'search'; i.setAttribute('list', 'gs-teams'); i.placeholder = 'Another team…';
-  const go = () => { const t = gsFind(i.value); if (t) { trTeam = t; dash.draw('trends'); } }; i.addEventListener('change', go); i.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  const RK = cbb.rows('rankings'), team = trTeam || favGet() || (RK[0] || {}).team;
+  const teams = [...new Set([team, ...trCmp])].slice(0, 5);
+  // one distinct color per team: its own color unless another team already took something close
+  const used = []; const colorOf = {};
+  const close = (c1, c2) => { const h = c => [1, 3, 5].map(i => parseInt(String(c).slice(i, i + 2), 16)); try { const a = h(c1), b = h(c2); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 90; } catch (e) { return false; } };
+  teams.forEach((t, i) => { let c = teamColor(t).bg; if (!c || !/^#[0-9a-f]{6}$/i.test(c) || used.some(u => close(u, c)) || close(c, '#1c1c1c')) c = TR_PAL.find(p => !used.some(u => close(u, p))) || TR_PAL[i % TR_PAL.length]; used.push(c); colorOf[t] = c; });
+  const head = el('div', 'mt-head'); const h2 = el('h2'); h2.append('📈 Trends'); head.appendChild(h2);
+  const chips = el('div', 'tr-chips');
+  teams.forEach((t, i) => { const c = el('span', 'tr-chip'); c.style.borderColor = colorOf[t]; const sw = el('i'); sw.style.background = colorOf[t]; c.append(sw, teamBadge(t), ' ', t);
+    const me = RK.find(r => r.team === t); if (me) c.appendChild(el('span', 'muted', ` ${me.record}`));
+    if (i > 0) { const x = el('button', 'tr-x', '×'); x.type = 'button'; x.title = 'Remove'; x.onclick = ev => { ev.stopPropagation(); trCmp = trCmp.filter(q => q !== t); dash.draw('trends'); }; c.appendChild(x); }
+    c.onclick = () => openTeam(t); chips.appendChild(c); });
+  head.appendChild(chips);
+  const act = el('div', 'mt-actions');
+  const mkIn = (ph, fn) => { const i = document.createElement('input'); i.className = 'mt-pick'; i.type = 'search'; i.setAttribute('list', 'gs-teams'); i.placeholder = ph; const go = () => { const t = gsFind(i.value); if (t) fn(t); }; i.addEventListener('change', go); i.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); return i; };
+  if (teams.length < 5) act.appendChild(mkIn('＋ Compare a team…', t => { if (t !== (trTeam || favGet()) && !trCmp.includes(t) && trCmp.length < 4) { trCmp.push(t); dash.draw('trends'); } }));
+  act.appendChild(mkIn('Switch main team…', t => { if (t === (trTeam || favGet())) return; trTeam = t; trCmp = trCmp.filter(q => q !== t); dash.draw('trends'); }));
   if (favGet() && team !== favGet()) { const b = el('button', 'refresh-btn', '⭐ My team'); b.type = 'button'; b.onclick = () => { trTeam = ''; dash.draw('trends'); }; act.appendChild(b); }
-  act.appendChild(i); head.appendChild(act); box.appendChild(head);
-  const H = cbb.rows('team_hist').filter(r => r.team === team).sort((a, b) => a.ymd.localeCompare(b.ymd));
-  const group = [], col = teamColor(team).bg || '#4a90d9';
-  const M = [['Our rank', 'rank', true, v => '#' + v], ['NET', 'netrk', true, v => '#' + v], ['KenPom', 'kenpom', true, v => '#' + v], ['AP', 'ap', true, v => '#' + v],
+  head.appendChild(act); box.appendChild(head);
+  const HT = new Map(teams.map(t => [t, cbb.rows('team_hist').filter(r => r.team === t).sort((a, b) => a.ymd.localeCompare(b.ymd))]));
+  const BR = new Map((dash.data('bracket').status === 'ok' ? cbb.rows('bracket') : []).map(b => [b.team, b]));
+  const cur = (t, k) => { const me = RK.find(r => r.team === t) || {}, b = BR.get(t) || {}; return { rank: me.rank, netrk: b.rank_src === 'NET' ? b.rank : null, kenpom: me.kenpom || null, ap: me.ap || null, net: me.net, off: me.off, def: me.def, tempo: me.tempo ?? me.pace }[k]; };
+  const short = t => (teamColor(t).abbr || t.split(' ').map(w => w[0]).join('')).toUpperCase();
+  const group = [];
+  const M = [['Our rank', 'rank', true, v => '#' + Math.round(v)], ['NET', 'netrk', true, v => '#' + Math.round(v)], ['KenPom', 'kenpom', true, v => '#' + Math.round(v)], ['AP', 'ap', true, v => '#' + Math.round(v)],
     ['Net rating', 'net', false, v => (v > 0 ? '+' : '') + v.toFixed(1)], ['Offense (pts/100)', 'off', false, v => v.toFixed(1)], ['Defense (pts/100 allowed)', 'def', true, v => v.toFixed(1)], ['Tempo (poss/game)', 'tempo', false, v => v.toFixed(1)]];
   const g = el('div', 'tr-grid');
-  for (const [lab, k, inv, fmt] of M) { const pts = H.filter(x => x[k] != null).map(x => ({ ymd: x.ymd, v: x[k] }));
-    const c = el('div', 'mt-tile'); const top = el('div', 'tr-top'); const BRt = (dash.data('bracket').status === 'ok' ? cbb.rows('bracket') : []).find(b => b.team === team) || {};
-    const curV = { rank: me.rank, netrk: BRt.rank_src === 'NET' ? BRt.rank : null, kenpom: me.kenpom || null, ap: me.ap || null, net: me.net, off: me.off, def: me.def, tempo: me.tempo ?? me.pace }[k];
-    if (curV != null && curV !== '' && pts.length && pts[pts.length - 1].ymd < (H[H.length - 1] || {}).ymd) pts.push({ ymd: H[H.length - 1].ymd, v: +curV });
-    if (curV != null && curV !== '' && pts.length) pts[pts.length - 1].v = +curV;
-    top.append(el('span', 'lab', lab), el('span', 'val', curV != null && curV !== '' ? fmt(+curV) : pts.length ? fmt(pts[pts.length - 1].v) : (k === 'ap' ? 'NR' : '—')));
-    if (pts.length > 1) { const f = pts[0], l = pts[pts.length - 1], d = inv ? f.v - l.v : l.v - f.v; const s = el('span', Math.abs(d) < 0.05 ? 'fl' : d > 0 ? 'up' : 'dn', `${d > 0 ? '▲' : d < 0 ? '▼' : '—'}${inv === true && /rank|netrk|kenpom|ap/.test(k) ? Math.round(Math.abs(l.v - f.v)) : Math.abs(l.v - f.v).toFixed(1)} since ${+f.ymd.slice(4, 6)}/${+f.ymd.slice(6)}`); if (k === 'tempo') s.className = 'fl'; top.appendChild(s); }
-    c.appendChild(top); c.appendChild(pts.length > 1 ? trendChart(pts, { invert: inv, fmt, color: col, h: 64, group }) : el('div', 'muted small', k === 'ap' ? 'Not ranked in this stretch' : 'Not enough days yet'));
+  for (const [lab, k, inv, fmt] of M) {
+    const series = teams.map(t => { const H = HT.get(t); const pts = H.filter(x => x[k] != null).map(x => ({ ymd: x.ymd, v: x[k] })); const cv = cur(t, k);
+      if (cv != null && cv !== '' && pts.length) { const last = H[H.length - 1]; if (pts[pts.length - 1].ymd !== last.ymd) pts.push({ ymd: last.ymd, v: +cv }); else pts[pts.length - 1].v = +cv; }
+      return { name: t, short: short(t), color: colorOf[t], pts, cv }; });
+    const c = el('div', 'mt-tile'); const top = el('div', 'tr-top'); top.appendChild(el('span', 'lab', lab));
+    const main = series[0];
+    top.appendChild(el('span', 'val', main.cv != null && main.cv !== '' ? fmt(+main.cv) : main.pts.length ? fmt(main.pts[main.pts.length - 1].v) : (k === 'ap' ? 'NR' : '—')));
+    if (teams.length === 1 && main.pts.length > 1) { const f = main.pts[0], l = main.pts[main.pts.length - 1], d = inv ? f.v - l.v : l.v - f.v;
+      const s = el('span', k === 'tempo' || Math.abs(d) < 0.05 ? 'fl' : d > 0 ? 'up' : 'dn', `${d > 0 ? '▲' : d < 0 ? '▼' : '—'}${/rank|netrk|kenpom|ap/.test(k) ? Math.round(Math.abs(l.v - f.v)) : Math.abs(l.v - f.v).toFixed(1)} since ${+f.ymd.slice(4, 6)}/${+f.ymd.slice(6)}`); top.appendChild(s); }
+    if (teams.length > 1) { const cmp = el('span', 'tr-cmp'); series.slice(1).forEach(s => { const v = el('span', null, `${s.short} ${s.cv != null && s.cv !== '' ? fmt(+s.cv) : (k === 'ap' ? 'NR' : '—')}`); v.style.color = s.color; cmp.appendChild(v); }); top.appendChild(cmp); }
+    c.appendChild(top);
+    const has = series.filter(s => s.pts.length > 0);
+    c.appendChild(has.some(s => s.pts.length > 1) ? trendChart(null, { series: has, invert: inv, fmt, h: 70, group, labels: teams.length > 1 }) : el('div', 'muted small', k === 'ap' ? 'Not ranked in this stretch' : 'Not enough days yet'));
     g.appendChild(c); }
   box.appendChild(g);
-  box.appendChild(el('div', 'note', 'Drag across any chart to read that day on all of them. Up = better (for ranks and defense, lower numbers are better, so those lines are flipped). History goes back to 12/1 for ratings and KenPom, 11/12 for our rank, 12/7 for NET.'));
+  box.appendChild(el('div', 'note', 'Add up to four teams to compare on the same charts. Drag across any chart to read that day on all of them. Up = better (ranks and defense are flipped, since lower is better there). Tap a team chip to open its page. History goes back to 12/1 for ratings and KenPom, 11/12 for our rank, 12/7 for NET.'));
 });
 /* ---- site-wide search: a team opens its profile, "A vs B" / "A @ B" opens the matchup (Rex, 12/8) ---- */
 const GS_ALIAS = { unc: 'North Carolina', uk: 'Kentucky', ku: 'Kansas', uva: 'Virginia', ucla: 'UCLA', usc: 'USC', lsu: 'LSU', byu: 'BYU', tcu: 'TCU', smu: 'SMU', vcu: 'VCU', unlv: 'UNLV', ucf: 'UCF', uconn: 'UConn',
