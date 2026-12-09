@@ -151,6 +151,20 @@ body { padding: clamp(12px, 3vw, 32px); }
 .cbb .qx-hist div { flex: 1; background: #2e7d32; border-radius: 3px 3px 0 0; position: relative; min-height: 1px; }
 .cbb .qx-hist div span { position: absolute; top: -15px; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--color-fg-muted); }
 .cbb .qx-hlab { display: flex; gap: 3px; font-size: 10px; color: var(--color-fg-muted); } .cbb .qx-hlab span { flex: 1; text-align: center; }
+.cbb .myteam .mt-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cbb .myteam .mt-head h2 { margin: 0; }
+.cbb .myteam .mt-head .mt-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.cbb .myteam input.mt-pick { font: inherit; padding: 5px 10px; border: 1px solid var(--color-border-line); border-radius: 999px; background: transparent; color: inherit; width: 220px; }
+.cbb .myteam .mt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr)); gap: 8px; margin-top: 10px; }
+.cbb .myteam .mt-tile { border: 1px solid var(--color-border-line); border-radius: 10px; padding: 8px 10px; }
+.cbb .myteam .mt-tile .lab { font-size: 11px; color: var(--color-fg-muted); }
+.cbb .myteam .mt-tile .val { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cbb .myteam .mt-tile .dl { font-size: 11px; font-variant-numeric: tabular-nums; }
+.cbb .myteam .up { color: #2e7d32; } .cbb .myteam .dn { color: #c62828; } .cbb .myteam .fl { color: var(--color-fg-muted); }
+.cbb .myteam .mt-spark { margin-top: 4px; }
+@media (max-width: 700px) { .cbb .myteam .mt-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; } .cbb .myteam .mt-tile { padding: 6px; } .cbb .myteam .mt-tile .val { font-size: 15px; } .cbb .myteam .mt-tile .dl { font-size: 9.5px; } .cbb .myteam .mt-tile .lab { font-size: 10px; } .cbb .myteam input.mt-pick { width: 150px; } }
+.cbb .myteam .mt-games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px; margin-top: 10px; font-size: 13px; }
+.cbb .myteam .mt-games > div { border: 1px solid var(--color-border-line); border-radius: 10px; padding: 8px 10px; cursor: pointer; }
 .cbb .gsearch { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; }
 .cbb .gsearch input { flex: 1; max-width: 520px; font: inherit; padding: 7px 12px; border: 1px solid var(--color-border-line); border-radius: 999px; background: var(--color-pane-bg, transparent); color: inherit; }
 .cbb .tbl-search[hidden] { display: none; }
@@ -390,6 +404,7 @@ body { padding: clamp(12px, 3vw, 32px); }
 </div>
 
 <section id="today" data-page="today">
+<div class="card myteam" data-draw="myteam" data-source="team_hist rankings recent schedule bracket"></div>
 <div class="card">
 <div class="h2row"><h2>Today's picks</h2><button class="share-btn" type="button">📤 Share today's card</button></div>
 <div class="today-rec sec-rec"></div>
@@ -668,6 +683,8 @@ fn: (feed) => { const h = feed.find(r => r.sec === '#bracket') || {}; const ks =
 return feed.filter(r => r.sec === 'bracket').map(r => Object.fromEntries(ks.map(k => [h[k], num.includes(h[k]) ? (r[k] === '' ? null : Number(r[k])) : r[k]]))); } });
 dash.calc('recent', { inputs: ['feed'], title: 'Season results', description: 'Every team\'s results this season, newest first.',
 fn: (feed) => { const h = feed.find(r => r.sec === '#recent') || {}; const ks = Object.keys(h).filter(k => k !== 'sec' && h[k]); return feed.filter(r => r.sec === 'recent').map(r => Object.fromEntries(ks.map(k => [h[k], r[k]]))); } });
+dash.calc('team_hist', { inputs: ['feed'], title: 'Team history', description: 'Each team\'s ranks and ratings by day (last 30 days): our rank, net/off/def ratings, tempo, AP, KenPom, NET.',
+fn: (feed) => { const h = feed.find(r => r.sec === '#team_hist') || {}; const ks = Object.keys(h).filter(k => k !== 'sec' && h[k]); return feed.filter(r => r.sec === 'team_hist').map(r => Object.fromEntries(ks.map(k => [h[k], h[k] === 'team' || h[k] === 'ymd' ? r[k] : (r[k] === '' ? null : Number(r[k]))]))); } });
 dash.calc('schedule', { inputs: ['feed'], title: 'Rest of the schedule', description: 'Every remaining Division I game this season (the site predicts each one).',
 fn: (feed) => { const h = feed.find(r => r.sec === '#schedule') || {}; const ks = Object.keys(h).filter(k => k !== 'sec' && h[k]); return feed.filter(r => r.sec === 'schedule').map(r => Object.fromEntries(ks.map(k => [h[k], r[k]]))); } });
 dash.calc('upcoming', { inputs: ['feed'], title: 'Upcoming games', description: 'Our predictions for every game in the next three days.',

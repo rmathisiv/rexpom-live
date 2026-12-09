@@ -700,6 +700,65 @@ dash.draw('qx-dist', box => {
   t2.appendChild(el('div', 'note', `Games played so far by quad: ${tot.map((n, i) => `Q${i + 1} ${Math.round(n / all * 100)}%`).join(' · ')}. Hover a bar for how many of those teams are in the projected field.`));
   box.append(t1, t2);
 });
+/* ---- my team: a favorite the site remembers (this browser), with recent movement (Rex, 12/9) ---- */
+const FAV_KEY = 'rexpomFavTeam';
+const favGet = () => { try { return localStorage.getItem(FAV_KEY) || ''; } catch (e) { return window.__fav || ''; } };
+const favSet = v => { try { v ? localStorage.setItem(FAV_KEY, v) : localStorage.removeItem(FAV_KEY); } catch (e) { } window.__fav = v; dash.draw('myteam'); };
+dash.draw('myteam', box => {
+  box.replaceChildren(); if (dash.data('rankings').status !== 'ok') return;
+  const fav = favGet(), RK = cbb.rows('rankings'), me = RK.find(r => r.team === fav);
+  const head = el('div', 'mt-head'); box.appendChild(head);
+  const picker = (ph) => { const i = document.createElement('input'); i.className = 'mt-pick'; i.setAttribute('list', 'gs-teams'); i.placeholder = ph; i.type = 'search';
+    const go = () => { const t = gsFind(i.value); if (t) favSet(t); }; i.addEventListener('change', go); i.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); return i; };
+  if (!me) { head.append(el('h2', null, '⭐ My team'), el('span', 'muted', 'Pick your team and the site will keep it here with its latest moves.')); const a = el('div', 'mt-actions'); a.appendChild(picker('Choose a team…')); head.appendChild(a); return; }
+  const H = (dash.data('team_hist').status === 'ok' ? cbb.rows('team_hist') : []).filter(r => r.team === fav).sort((a, b) => a.ymd.localeCompare(b.ymd));
+  const h2 = el('h2'); h2.append('⭐ ', teamBadge(fav), ' ', fav); head.appendChild(h2);
+  head.appendChild(el('span', 'muted', `${me.record} · ${me.conf}${me.conf_record ? ' (' + me.conf_record + ')' : ''}`));
+  const act = el('div', 'mt-actions'); const open = el('button', 'refresh-btn', 'Team page'); open.type = 'button'; open.onclick = () => openTeam(fav);
+  const ch = picker('Change team…'); act.append(open, ch); head.appendChild(act);
+  const now = H[H.length - 1], prev = H.length > 1 ? H[H.length - 2] : null;
+  const wk = (() => { if (!now) return null; const d = d3.utcParse('%Y%m%d')(now.ymd); d.setUTCDate(d.getUTCDate() - 7); const k = d3.utcFormat('%Y%m%d')(d); return H.filter(x => x.ymd <= k).pop() || H[0]; })();
+  const BR = (dash.data('bracket').status === 'ok' ? cbb.rows('bracket') : []).find(b => b.team === fav) || {};
+  const tiles = [
+    ['Our rank', 'rank', true, v => '#' + v, me.rank],
+    ['NET', 'netrk', true, v => '#' + v, BR.rank_src === 'NET' ? BR.rank : null],
+    ['AP', 'ap', true, v => '#' + v, me.ap || null],
+    ['KenPom', 'kenpom', true, v => '#' + v, me.kenpom || null],
+    ['Net rating', 'net', false, v => (v > 0 ? '+' : '') + v.toFixed(1), me.net],
+    ['Offense', 'off', false, v => v.toFixed(1), me.off],
+    ['Defense', 'def', 'def', v => v.toFixed(1), me.def],
+    ['Tempo', 'tempo', null, v => v.toFixed(1), me.tempo ?? me.pace],
+  ];
+  const g = el('div', 'mt-grid'); box.appendChild(g);
+  const delta = (k, kind, cur, past, lab) => { const p = past ? past[k] : null; if (cur == null || p == null) return null;
+    let d = cur - p; if (kind === true) d = p - cur; if (kind === 'def') d = p - cur;   // up = better (lower rank, lower defense)
+    const raw = kind === true ? Math.abs(cur - p) : Math.abs(cur - p).toFixed(1);
+    if (Math.abs(d) < (kind === true ? 1 : 0.05)) return el('span', 'fl', `— ${lab}`);
+    if (kind === null) return el('span', 'fl', `${cur - p > 0 ? '▲' : '▼'}${raw} ${lab}`);
+    return el('span', d > 0 ? 'up' : 'dn', `${d > 0 ? '▲' : '▼'}${raw} ${lab}`); };
+  for (const [lab, k, kind, fmt, cur] of tiles) { const t = el('div', 'mt-tile'); t.appendChild(el('div', 'lab', lab)); t.appendChild(el('div', 'val', cur == null || cur === '' ? (k === 'ap' ? 'NR' : '—') : fmt(+cur)));
+    const dl = el('div', 'dl'); const a1 = delta(k, kind, cur == null || cur === '' ? null : +cur, prev, '1d'), a7 = delta(k, kind, cur == null || cur === '' ? null : +cur, wk && wk !== now ? wk : null, '7d');
+    if (a1) dl.appendChild(a1); if (a1 && a7) dl.append(' · '); if (a7) dl.appendChild(a7); if (!a1 && !a7) dl.appendChild(el('span', 'fl', ' '));
+    t.appendChild(dl);
+    const pts = H.filter(x => x[k] != null).map(x => x[k]);
+    if (pts.length > 2) { const W = 110, Hh = 22, lo = Math.min(...pts), hi = Math.max(...pts), sp = hi - lo || 1; const inv = kind === true || kind === 'def';
+      const path = pts.map((v, i) => `${i ? 'L' : 'M'}${(i / (pts.length - 1) * W).toFixed(1)},${(inv ? (v - lo) / sp : 1 - (v - lo) / sp) * (Hh - 2) + 1}`).join('');
+      const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('viewBox', `0 0 ${W} ${Hh}`); sv.setAttribute('class', 'mt-spark'); sv.setAttribute('width', '100%'); sv.setAttribute('height', Hh);
+      const pa = document.createElementNS('http://www.w3.org/2000/svg', 'path'); pa.setAttribute('d', path); pa.setAttribute('fill', 'none'); pa.setAttribute('stroke', teamColor(fav).bg || '#4a90d9'); pa.setAttribute('stroke-width', '1.8'); sv.appendChild(pa);
+      const ti = document.createElementNS('http://www.w3.org/2000/svg', 'title'); ti.textContent = `${lab}, last ${pts.length} days (up = better)`; sv.appendChild(ti); t.appendChild(sv); }
+    g.appendChild(t); }
+  // last result and next game
+  const gm = el('div', 'mt-games');
+  const last = cbb.rows('recent').find(r => r.team === fav);
+  if (last) { const d = el('div'); d.append(el('div', 'muted', 'Last game · ' + last.date), el('div', last.result === 'W' ? 'ok' : 'bad', `${last.result} ${last.score} ${last.where === 'N' ? 'vs' : last.where} ${last.opp}`)); d.onclick = () => openTeam(last.opp); gm.appendChild(d); }
+  const nx = (dash.data('schedule').status === 'ok' ? cbb.rows('schedule') : []).find(s => s.away === fav || s.home === fav);
+  if (nx) { const home = nx.home === fav, opp = home ? nx.away : nx.home, neu = nx.neutral === 'yes', p = predictGame(nx.away, nx.home, neu); const d = el('div');
+    const pw = p ? (home ? 1 - p.pAway : p.pAway) : null, my = p ? Math.round(home ? p.ph : p.pa) : null, th = p ? Math.round(home ? p.pa : p.ph) : null;
+    d.append(el('div', 'muted', `Next game · ${nx.date}${nx.tip ? ' · ' + nx.tip : ''}`), el('div', null, `${neu ? 'vs' : home ? 'vs' : '@'} ${opp}${neu ? ' (N)' : ''}${p ? ` · we project ${my}–${th}, ${Math.round(pw * 100)}% to win` : ''}`));
+    d.onclick = () => openGame(nx.away, nx.home, p ? `${Math.round(p.pa)}-${Math.round(p.ph)}` : null, { neutral: neu ? 'yes' : '', date: nx.date, tip: nx.tip }); gm.appendChild(d); }
+  if (gm.children.length) box.appendChild(gm);
+  box.appendChild(el('div', 'note', 'Saved in this browser. 1d = since yesterday, 7d = past week. ▲ = better (higher rank, more points scored, fewer allowed); tempo arrows just show faster or slower. Lines show the last 30 days.'));
+});
 /* ---- site-wide search: a team opens its profile, "A vs B" / "A @ B" opens the matchup (Rex, 12/8) ---- */
 const GS_ALIAS = { unc: 'North Carolina', uk: 'Kentucky', ku: 'Kansas', uva: 'Virginia', ucla: 'UCLA', usc: 'USC', lsu: 'LSU', byu: 'BYU', tcu: 'TCU', smu: 'SMU', vcu: 'VCU', unlv: 'UNLV', ucf: 'UCF', uconn: 'UConn',
   ncst: 'NC State', 'nc state': 'NC State', 'n.c. state': 'NC State', pitt: 'Pittsburgh', cuse: 'Syracuse', zags: 'Gonzaga', nova: 'Villanova', 'ole miss': 'Ole Miss', bama: 'Alabama', osu: 'Ohio State', msu: 'Michigan State',
