@@ -165,6 +165,19 @@ body { padding: clamp(12px, 3vw, 32px); }
 @media (max-width: 700px) { .cbb .myteam .mt-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; } .cbb .myteam .mt-tile { padding: 6px; } .cbb .myteam .mt-tile .val { font-size: 15px; } .cbb .myteam .mt-tile .dl { font-size: 9.5px; } .cbb .myteam .mt-tile .lab { font-size: 10px; } .cbb .myteam input.mt-pick { width: 150px; } }
 .cbb .myteam .mt-games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px; margin-top: 10px; font-size: 13px; }
 .cbb .myteam .mt-games > div { border: 1px solid var(--color-border-line); border-radius: 10px; padding: 8px 10px; cursor: pointer; }
+.cbb tr.fav td { background: color-mix(in srgb, #f5c518 13%, transparent) !important; }
+.cbb tr.fav td:first-child { box-shadow: inset 4px 0 0 #f5c518; }
+.cbb .bt.fav .nm { color: #f5c518 !important; }
+.cbb .tc { position: relative; }
+.cbb .tc-box { position: relative; }
+.cbb .tc-svg { display: block; width: 100%; touch-action: none; cursor: crosshair; overflow: visible; }
+.cbb .tc-dot { position: absolute; width: 7px; height: 7px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; box-shadow: 0 0 0 2px var(--color-panel); }
+.cbb .tc-read { font-size: 10.5px; color: var(--color-fg-muted); height: 14px; font-variant-numeric: tabular-nums; }
+.cbb .tc-read.on { color: var(--color-fg); }
+.cbb .tr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; margin-top: 10px; }
+.cbb .tr-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.cbb .tr-top .val { font-size: 17px; font-weight: 600; }
+.cbb .tr-top span:last-child { margin-left: auto; font-size: 11px; }
 .cbb .gsearch { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; }
 .cbb .gsearch input { flex: 1; max-width: 520px; font: inherit; padding: 7px 12px; border: 1px solid var(--color-border-line); border-radius: 999px; background: var(--color-pane-bg, transparent); color: inherit; }
 .cbb .tbl-search[hidden] { display: none; }
@@ -280,6 +293,11 @@ body { padding: clamp(12px, 3vw, 32px); }
 .cbb .card h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
 .cbb .card .note { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: 0 0 var(--cds-gap-sm); }
 .cbb .scroll { max-height: 560px; overflow: auto; }
+/* Rex, 12/9: consistent breathing room — stacked blocks never touch, scroll boxes keep clear of card edges */
+.cbb section[data-page] > * + * { margin-top: var(--cds-gap-md, 14px); }
+.cbb .card .scroll { border-radius: 8px; margin-bottom: 2px; scrollbar-gutter: stable; }
+.cbb .card > :last-child { margin-bottom: 0; }
+
 .cbb table { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
 .cbb th { position: sticky; top: 0; background: var(--color-panel); text-align: left; font-weight: var(--cds-font-weight-medium); padding: var(--cds-pad-xs) var(--cds-pad-sm); border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
 .cbb th.sortable { cursor: pointer; }
@@ -551,6 +569,7 @@ body { padding: clamp(12px, 3vw, 32px); }
 </section>
 
 <section id="stats" data-page="stats" hidden>
+<div class="card myteam trends" data-draw="trends" data-source="team_hist rankings"></div>
 <div class="card">
 <h2>Team stats — four factors and more</h2><div class="note">Tap any team for its page.</div>
 <details class="how"><summary class="note">ℹ️ About this</summary><p class="note">Season stats from Torvik for every team that has played. Cell shading shows where a team ranks nationally: green is among the best, red among the worst (for defense stats like Opp eFG% and for TO%, lower is better). 3P rate is the share of shots taken from three. SOS is strength of schedule; WAB is wins above a bubble team. Switch between Offense, Defense and Schedule; click a header to sort.</p></details>

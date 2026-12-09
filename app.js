@@ -549,7 +549,7 @@ let rows = cbb.rows('rankings').filter(r => (!rkQ || String(r.team).toLowerCase(
   .map(r => { const b = BR.get(r.team) || {}; return { ...r, netrk: isNet ? b.rank : null, q1: b.q1, q2: b.q2, q3: b.q3, q4: b.q4, q1w: b.q1w, bad: b.bad, wab: b.wab, seed: b.seed ?? null, opening: b.opening, status: b.status }; });
 const k = rkSort.key, d = rkSort.dir; rows = rows.slice().sort((a, b) => { const va = a[k], vb = b[k]; if (va == null || va === '') return 1; if (vb == null || vb === '') return -1; return (typeof va === 'string' ? va.localeCompare(vb) : va - vb) * d; });
 const f1 = v => v == null ? '—' : d3.format('.1f')(v);
-for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key = r.team; if (r.ap) tr.className = 'ap';
+for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key = r.team; if (r.ap) tr.className = 'ap'; if (r.team === favGet()) tr.classList.add('fav');
 { const c = cbb.td(tr, String(r.rank), 'num');
   if (r.move) { const m = document.createElement('span'); m.className = 'mv ' + (r.move > 0 ? 'up' : 'down'); m.textContent = (r.move > 0 ? '▲' : '▼') + Math.abs(r.move); m.title = (r.move > 0 ? 'Up ' : 'Down ') + Math.abs(r.move) + ' since the previous day'; c.append(m); } }
 const apc = cbb.td(tr, '', 'num'); if (r.ap) { apc.textContent = ''; const b = document.createElement('span'); b.className = 'apb'; b.textContent = r.ap; apc.appendChild(b); } cbb.td(tr, r.kenpom ?? '', 'num'); cbb.td(tr, r.torvik ?? '', 'num muted'); cbb.td(tr, r.netrk ?? '—', 'num');
@@ -587,7 +587,7 @@ if (!all.length) { const tr = document.createElement('tr'); const c = document.c
 const pctl = {}; for (const k of ST_COLS) { const vs = all.map(r => r[k]).filter(v => v != null && !isNaN(v)).sort((a, b) => a - b); pctl[k] = v => vs.length > 1 ? d3.bisectLeft(vs, v) / (vs.length - 1) : 0.5; }
 let rows = all.filter(r => (!stQ || String(r.team).toLowerCase().includes(stQ)) && (!stConf || r.conf === stConf));
 const k = stSort.key, d = stSort.dir; rows = rows.slice().sort((a, b) => { const va = a[k], vb = b[k]; if (va == null || va === '') return 1; if (vb == null || vb === '') return -1; return (typeof va === 'string' ? va.localeCompare(vb) : va - vb) * d; });
-for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key = r.team;
+for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key = r.team; if (r.team === favGet()) tr.classList.add('fav');
 cbb.td(tr, r.rank ?? '', 'num muted'); const t = cbb.td(tr, r.team); t.style.fontWeight = '600'; cbb.td(tr, r.conf, 'muted'); cbb.td(tr, r.record);
 for (const c of ST_COLS) { const v = r[c]; const td = cbb.td(tr, stFmt(c, v), 'num ' + ST_G(c));
 if (v != null && !isNaN(v) && !ST_NOSHADE.includes(c)) { let p = pctl[c](v); if (ST_LOW.includes(c)) p = 1 - p; const a = Math.round(Math.max(0, Math.abs(p - 0.5) * 2 - 0.2) * 40);
@@ -700,10 +700,34 @@ dash.draw('qx-dist', box => {
   t2.appendChild(el('div', 'note', `Games played so far by quad: ${tot.map((n, i) => `Q${i + 1} ${Math.round(n / all * 100)}%`).join(' · ')}. Hover a bar for how many of those teams are in the projected field.`));
   box.append(t1, t2);
 });
+/* ---- small interactive line chart: drag or hover to read any day (Rex, 12/9) ---- */
+function trendChart(pts, o) {
+  // pts: [{ymd, v}] oldest first; o: {invert, fmt, color, h, group, label}
+  const W = 300, H = o.h || 34, pad = 3, wrap = el('div', 'tc'); if (pts.length < 2) return wrap;
+  const vs = pts.map(p => p.v), lo = Math.min(...vs), hi = Math.max(...vs), sp = hi - lo || 1;
+  const X = i => pad + i / (pts.length - 1) * (W - 2 * pad), Y = v => { const f = (v - lo) / sp; return pad + (o.invert ? f : 1 - f) * (H - 2 * pad); };
+  const NS = 'http://www.w3.org/2000/svg', sv = document.createElementNS(NS, 'svg'); sv.setAttribute('viewBox', `0 0 ${W} ${H}`); sv.setAttribute('preserveAspectRatio', 'none'); sv.setAttribute('class', 'tc-svg'); sv.style.height = H + 'px';
+  const path = document.createElementNS(NS, 'path'); path.setAttribute('d', pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join('')); path.setAttribute('fill', 'none'); path.setAttribute('stroke', o.color || '#4a90d9'); path.setAttribute('stroke-width', '2'); path.setAttribute('vector-effect', 'non-scaling-stroke'); sv.appendChild(path);
+  const rule = document.createElementNS(NS, 'line'); rule.setAttribute('y1', 0); rule.setAttribute('y2', H); rule.setAttribute('stroke', 'currentColor'); rule.setAttribute('stroke-opacity', '.45'); rule.setAttribute('vector-effect', 'non-scaling-stroke'); rule.style.display = 'none'; sv.appendChild(rule);
+  const dot = el('span', 'tc-dot'); dot.style.background = o.color || '#4a90d9'; dot.style.display = 'none';
+  const read = el('div', 'tc-read', ' ');
+  const fmtD = k => `${+k.slice(4, 6)}/${+k.slice(6)}`;
+  const show = i => { if (i == null) { rule.style.display = 'none'; dot.style.display = 'none'; read.textContent = ' '; read.classList.remove('on'); return; }
+    const p = pts[i]; rule.setAttribute('x1', X(i)); rule.setAttribute('x2', X(i)); rule.style.display = '';
+    dot.style.display = ''; dot.style.left = (X(i) / W * 100) + '%'; dot.style.top = Y(p.v) + 'px'; read.textContent = `${fmtD(p.ymd)}: ${o.fmt ? o.fmt(p.v) : p.v}`; read.classList.add('on'); };
+  const at = ymd => { const i = pts.findIndex(p => p.ymd === ymd); return i < 0 ? null : i; };
+  const idx = e => { const r = sv.getBoundingClientRect(); const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); return Math.round(f * (pts.length - 1)); };
+  const move = e => { const i = idx(e); if (o.group) o.group.forEach(f => f(pts[i].ymd)); else show(i); };
+  const leave = () => { if (o.group) o.group.forEach(f => f(null)); else show(null); };
+  sv.addEventListener('pointerdown', e => { sv.setPointerCapture(e.pointerId); move(e); });
+  sv.addEventListener('pointermove', move); sv.addEventListener('pointerup', leave); sv.addEventListener('pointerleave', leave); sv.addEventListener('pointercancel', leave);
+  if (o.group) o.group.push(ymd => show(ymd == null ? null : at(ymd)));
+  const box = el('div', 'tc-box'); box.append(sv, dot); wrap.append(box, read); return wrap;
+}
 /* ---- my team: a favorite the site remembers (this browser), with recent movement (Rex, 12/9) ---- */
 const FAV_KEY = 'rexpomFavTeam';
 const favGet = () => { try { return localStorage.getItem(FAV_KEY) || ''; } catch (e) { return window.__fav || ''; } };
-const favSet = v => { try { v ? localStorage.setItem(FAV_KEY, v) : localStorage.removeItem(FAV_KEY); } catch (e) { } window.__fav = v; dash.draw('myteam'); };
+const favSet = v => { try { v ? localStorage.setItem(FAV_KEY, v) : localStorage.removeItem(FAV_KEY); } catch (e) { } window.__fav = v; for (const d of ['myteam', 'rk-body', 'st-body', 'br-body', 'br-bracket', 'trends']) dash.draw(d); };
 dash.draw('myteam', box => {
   box.replaceChildren(); if (dash.data('rankings').status !== 'ok') return;
   const fav = favGet(), RK = cbb.rows('rankings'), me = RK.find(r => r.team === fav);
@@ -740,12 +764,7 @@ dash.draw('myteam', box => {
     const dl = el('div', 'dl'); const a1 = delta(k, kind, cur == null || cur === '' ? null : +cur, prev, '1d'), a7 = delta(k, kind, cur == null || cur === '' ? null : +cur, wk && wk !== now ? wk : null, '7d');
     if (a1) dl.appendChild(a1); if (a1 && a7) dl.append(' · '); if (a7) dl.appendChild(a7); if (!a1 && !a7) dl.appendChild(el('span', 'fl', ' '));
     t.appendChild(dl);
-    const pts = H.filter(x => x[k] != null).map(x => x[k]);
-    if (pts.length > 2) { const W = 110, Hh = 22, lo = Math.min(...pts), hi = Math.max(...pts), sp = hi - lo || 1; const inv = kind === true || kind === 'def';
-      const path = pts.map((v, i) => `${i ? 'L' : 'M'}${(i / (pts.length - 1) * W).toFixed(1)},${(inv ? (v - lo) / sp : 1 - (v - lo) / sp) * (Hh - 2) + 1}`).join('');
-      const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('viewBox', `0 0 ${W} ${Hh}`); sv.setAttribute('class', 'mt-spark'); sv.setAttribute('width', '100%'); sv.setAttribute('height', Hh);
-      const pa = document.createElementNS('http://www.w3.org/2000/svg', 'path'); pa.setAttribute('d', path); pa.setAttribute('fill', 'none'); pa.setAttribute('stroke', teamColor(fav).bg || '#4a90d9'); pa.setAttribute('stroke-width', '1.8'); sv.appendChild(pa);
-      const ti = document.createElementNS('http://www.w3.org/2000/svg', 'title'); ti.textContent = `${lab}, last ${pts.length} days (up = better)`; sv.appendChild(ti); t.appendChild(sv); }
+    t.appendChild(trendChart(H.filter(x => x[k] != null).map(x => ({ ymd: x.ymd, v: x[k] })), { invert: kind === true || kind === 'def', fmt, color: teamColor(fav).bg || '#4a90d9', h: 30 }));
     g.appendChild(t); }
   // last result and next game
   const gm = el('div', 'mt-games');
@@ -757,7 +776,35 @@ dash.draw('myteam', box => {
     d.append(el('div', 'muted', `Next game · ${nx.date}${nx.tip ? ' · ' + nx.tip : ''}`), el('div', null, `${neu ? 'vs' : home ? 'vs' : '@'} ${opp}${neu ? ' (N)' : ''}${p ? ` · we project ${my}–${th}, ${Math.round(pw * 100)}% to win` : ''}`));
     d.onclick = () => openGame(nx.away, nx.home, p ? `${Math.round(p.pa)}-${Math.round(p.ph)}` : null, { neutral: neu ? 'yes' : '', date: nx.date, tip: nx.tip }); gm.appendChild(d); }
   if (gm.children.length) box.appendChild(gm);
-  box.appendChild(el('div', 'note', 'Saved in this browser. 1d = since yesterday, 7d = past week. ▲ = better (higher rank, more points scored, fewer allowed); tempo arrows just show faster or slower. Lines show the last 30 days.'));
+  box.appendChild(el('div', 'note', 'Saved in this browser. 1d = since yesterday, 7d = past week. ▲ = better (higher rank, more points scored, fewer allowed); tempo arrows just show faster or slower. Lines show the last 30 days, with up meaning better: drag across one to read any day.'));
+});
+/* ---- Stats page: rating and rank trends for any team, linked crosshair (Rex, 12/9) ---- */
+var trTeam = '';
+dash.draw('trends', box => {
+  box.replaceChildren(); if (dash.data('team_hist').status !== 'ok' || dash.data('rankings').status !== 'ok') return;
+  const team = trTeam || favGet() || (cbb.rows('rankings')[0] || {}).team; const me = cbb.rows('rankings').find(r => r.team === team) || {};
+  const head = el('div', 'mt-head'); const h2 = el('h2'); h2.append('📈 Trends · ', teamBadge(team), ' ', team); head.appendChild(h2);
+  head.appendChild(el('span', 'muted', `${me.record || ''} · ${me.conf || ''}`));
+  const act = el('div', 'mt-actions'); const i = document.createElement('input'); i.className = 'mt-pick'; i.type = 'search'; i.setAttribute('list', 'gs-teams'); i.placeholder = 'Another team…';
+  const go = () => { const t = gsFind(i.value); if (t) { trTeam = t; dash.draw('trends'); } }; i.addEventListener('change', go); i.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  if (favGet() && team !== favGet()) { const b = el('button', 'refresh-btn', '⭐ My team'); b.type = 'button'; b.onclick = () => { trTeam = ''; dash.draw('trends'); }; act.appendChild(b); }
+  act.appendChild(i); head.appendChild(act); box.appendChild(head);
+  const H = cbb.rows('team_hist').filter(r => r.team === team).sort((a, b) => a.ymd.localeCompare(b.ymd));
+  const group = [], col = teamColor(team).bg || '#4a90d9';
+  const M = [['Our rank', 'rank', true, v => '#' + v], ['NET', 'netrk', true, v => '#' + v], ['KenPom', 'kenpom', true, v => '#' + v], ['AP', 'ap', true, v => '#' + v],
+    ['Net rating', 'net', false, v => (v > 0 ? '+' : '') + v.toFixed(1)], ['Offense (pts/100)', 'off', false, v => v.toFixed(1)], ['Defense (pts/100 allowed)', 'def', true, v => v.toFixed(1)], ['Tempo (poss/game)', 'tempo', false, v => v.toFixed(1)]];
+  const g = el('div', 'tr-grid');
+  for (const [lab, k, inv, fmt] of M) { const pts = H.filter(x => x[k] != null).map(x => ({ ymd: x.ymd, v: x[k] }));
+    const c = el('div', 'mt-tile'); const top = el('div', 'tr-top'); const BRt = (dash.data('bracket').status === 'ok' ? cbb.rows('bracket') : []).find(b => b.team === team) || {};
+    const curV = { rank: me.rank, netrk: BRt.rank_src === 'NET' ? BRt.rank : null, kenpom: me.kenpom || null, ap: me.ap || null, net: me.net, off: me.off, def: me.def, tempo: me.tempo ?? me.pace }[k];
+    if (curV != null && curV !== '' && pts.length && pts[pts.length - 1].ymd < (H[H.length - 1] || {}).ymd) pts.push({ ymd: H[H.length - 1].ymd, v: +curV });
+    if (curV != null && curV !== '' && pts.length) pts[pts.length - 1].v = +curV;
+    top.append(el('span', 'lab', lab), el('span', 'val', curV != null && curV !== '' ? fmt(+curV) : pts.length ? fmt(pts[pts.length - 1].v) : (k === 'ap' ? 'NR' : '—')));
+    if (pts.length > 1) { const f = pts[0], l = pts[pts.length - 1], d = inv ? f.v - l.v : l.v - f.v; const s = el('span', Math.abs(d) < 0.05 ? 'fl' : d > 0 ? 'up' : 'dn', `${d > 0 ? '▲' : d < 0 ? '▼' : '—'}${inv === true && /rank|netrk|kenpom|ap/.test(k) ? Math.round(Math.abs(l.v - f.v)) : Math.abs(l.v - f.v).toFixed(1)} since ${+f.ymd.slice(4, 6)}/${+f.ymd.slice(6)}`); if (k === 'tempo') s.className = 'fl'; top.appendChild(s); }
+    c.appendChild(top); c.appendChild(pts.length > 1 ? trendChart(pts, { invert: inv, fmt, color: col, h: 64, group }) : el('div', 'muted small', k === 'ap' ? 'Not ranked in this stretch' : 'Not enough days yet'));
+    g.appendChild(c); }
+  box.appendChild(g);
+  box.appendChild(el('div', 'note', 'Drag across any chart to read that day on all of them. Up = better (for ranks and defense, lower numbers are better, so those lines are flipped). History goes back to 12/1 for ratings and KenPom, 11/12 for our rank, 12/7 for NET.'));
 });
 /* ---- site-wide search: a team opens its profile, "A vs B" / "A @ B" opens the matchup (Rex, 12/8) ---- */
 const GS_ALIAS = { unc: 'North Carolina', uk: 'Kentucky', ku: 'Kansas', uva: 'Virginia', ucla: 'UCLA', usc: 'USC', lsu: 'LSU', byu: 'BYU', tcu: 'TCU', smu: 'SMU', vcu: 'VCU', unlv: 'UNLV', ucf: 'UCF', uconn: 'UConn',
@@ -829,7 +876,7 @@ slots.forEach((s, i) => { const line = Math.floor(i / 4) + 1, k = i % 4, ri = li
 const ORDER = [1, 16, 8, 9, 5, 12, 4, 13, 6, 11, 3, 14, 7, 10, 2, 15];
 const play = (a, b) => { if (!a) return { w: b, p: 1 }; if (!b) return { w: a, p: 1 }; const p = winP(a, b); return p >= 0.5 ? { w: a, p } : { w: b, p: 1 - p }; };
 const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-const teamLine = (t, win, p) => { const d = mk('div', 'bt' + (win ? ' win' : ''));
+const teamLine = (t, win, p) => { const d = mk('div', 'bt' + (win ? ' win' : '') + (t && t.team === favGet() ? ' fav' : ''));
   if (!t) { d.append(mk('span', 'sd', ''), mk('span', 'nm muted', 'TBD')); return d; }
   d.append(mk('span', 'sd', String(t.seedNo))); const nm = mk('span', 'nm'); nm.append(teamBadge(t.team), ' ', t.team + (t.viaOR ? ' 🎟' : '')); d.appendChild(nm);
   if (win && p != null && p < 1) d.appendChild(mk('span', 'pc', Math.min(99, Math.round(p * 100)) + '%'));
@@ -880,7 +927,7 @@ else if (brView === 'bubble') { const al = all.filter(r => r.status === 'At-larg
 else rows = rows.slice().sort((a, b) => a.rank - b.rank);
 const ST = { 'Auto bid': '✅ Auto bid', 'At-large': 'At-large', 'Last 4 in': '😬 Last 4 in', 'First 4 out': '❌ First 4 out', 'Next 4 out': 'Next 4 out' };
 let lastSeed = null, lastIn = null;
-for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key = r.team;
+for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key = r.team; if (r.team === favGet()) tr.classList.add('fav');
   const inField = r.overall != null;
   if (brView === 'field' && r.seed !== lastSeed) tr.classList.add('br-sep');
   if (brView === 'bubble' && lastIn === true && !inField) tr.classList.add('br-sep');
