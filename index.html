@@ -191,6 +191,39 @@ body { padding: clamp(12px, 3vw, 32px); }
 .cbb .pl-swaps > div[hidden] { display: none; }
 .cbb .pl-removed { display: flex; align-items: center; justify-content: space-between; gap: 8px; opacity: .65; font-size: 13px; text-decoration: none; }
 .cbb .pl-removed span { text-decoration: line-through; }
+.cbb .gm-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 10px; }
+.cbb .seg { display: inline-flex; border: 1px solid var(--color-border-line); border-radius: 999px; overflow: hidden; }
+.cbb .seg button { font: inherit; font-size: 13px; background: transparent; color: inherit; border: 0; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
+.cbb .seg button[aria-selected="true"] { background: var(--color-fg); color: var(--color-panel, #111); }
+.cbb .gm-controls select, .cbb .gm-controls input { font: inherit; font-size: 13px; padding: 5px 10px; border: 1px solid var(--color-border-line); border-radius: 999px; background: transparent; color: inherit; }
+.cbb .gm-head, .cbb .gm-row { display: grid; grid-template-columns: 66px minmax(0, 2.2fr) 70px 96px 120px 130px minmax(0, 1fr); gap: 10px; align-items: center; padding: 4px 8px; font-size: 13px; }
+.cbb .gm-head { font-size: 11px; color: var(--color-fg-muted); border-bottom: 1px solid var(--color-border-line); position: sticky; top: 0; background: var(--color-panel, #1c1c1c); z-index: 1; }
+.cbb .gm-row { border-bottom: 1px solid var(--color-border-line); cursor: pointer; line-height: 18px; }
+.cbb .gm-row:hover { background: color-mix(in srgb, var(--color-fg) 5%, transparent); }
+.cbb .gm-row.fav { background: color-mix(in srgb, #f5c518 12%, transparent); box-shadow: inset 4px 0 0 #f5c518; }
+.cbb .gm-row .tm { display: flex; gap: 5px; align-items: center; min-width: 0; overflow: hidden; white-space: nowrap; }
+.cbb .gm-row .tm .nm { overflow: hidden; text-overflow: ellipsis; }
+.cbb .gm-row .rk { font-size: 10.5px; color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+.cbb .gm-row .at { color: var(--color-fg-muted); padding: 0 2px; }
+.cbb .gm-row .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cbb .gm-row .mv { font-size: 11px; margin-left: 3px; }
+.cbb .gm-row .mv.us { color: #2e7d32; } .cbb .gm-row .mv.them { color: #c62828; } .cbb .gm-row .mv.flat { color: var(--color-fg-muted); }
+.cbb .gm-row .tag { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cbb .gm-row.done { opacity: .78; }
+.cbb .gm-sep { padding: 8px 8px 3px; font-size: 12px; font-weight: 600; color: var(--color-fg-muted); }
+.cbb .gm-scroll { max-height: 75vh; overflow-y: auto; border-radius: 8px; }
+@media (max-width: 760px) {
+  .cbb .gm-head { display: none; }
+  .cbb .gm-row { grid-template-columns: 52px minmax(0, 1fr) auto; grid-template-areas: "t m l" "t s s"; gap: 2px 8px; padding: 5px 4px; }
+  .cbb .gm-row .c-time { grid-area: t; align-self: start; font-size: 12px; }
+  .cbb .gm-row .tm .nm { display: none; }
+  .cbb .gm-row .tm { gap: 4px; }
+  .cbb .gm-row .c-match { grid-area: m; }
+  .cbb .gm-row .c-dk { grid-area: l; }
+  .cbb .gm-row .c-sub { grid-area: s; display: flex; gap: 10px; font-size: 11.5px; color: var(--color-fg-muted); }
+  .cbb .gm-row .c-proj, .cbb .gm-row .c-ours, .cbb .gm-row .c-tot, .cbb .gm-row .c-tag { display: none; }
+}
+@media (min-width: 761px) { .cbb .gm-row .c-sub { display: none; } }
 .cbb .gsearch { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; }
 .cbb .gsearch input { flex: 1; max-width: 520px; font: inherit; padding: 7px 12px; border: 1px solid var(--color-border-line); border-radius: 999px; background: var(--color-pane-bg, transparent); color: inherit; }
 .cbb .tbl-search[hidden] { display: none; }
@@ -427,6 +460,7 @@ body { padding: clamp(12px, 3vw, 32px); }
 
 <div class="tabs" role="tablist">
 <button role="tab" data-tab="today" aria-selected="true">Today</button>
+<button role="tab" data-tab="games" aria-selected="false">Games</button>
 <button role="tab" data-tab="record" aria-selected="false">Track record</button>
 <button role="tab" data-tab="rankings" aria-selected="false">Rankings</button>
 <button role="tab" data-tab="stats" aria-selected="false">Stats</button>
@@ -485,6 +519,19 @@ body { padding: clamp(12px, 3vw, 32px); }
 </div>
 </section>
 
+<section id="games" data-page="games" hidden>
+<div class="card">
+<h2>Every game, by day</h2>
+<p class="note">All Division I games in tip-off order: our projected score, our line, and DraftKings' spread and total with how far they've moved since we first saw them. Tap a game for the full preview.</p>
+<div class="controls gm-controls">
+<div class="seg gm-days" role="tablist" aria-label="Day"></div>
+<div class="seg gm-filter" role="tablist" aria-label="Filter"><button type="button" data-f="all" aria-selected="true">All</button><button type="button" data-f="top25" aria-selected="false">Top 25</button><button type="button" data-f="picks" aria-selected="false">Our picks</button><button type="button" data-f="fav" aria-selected="false">⭐ My team</button></div>
+<select class="gm-conf" aria-label="Conference"><option value="">All conferences</option></select>
+<input type="search" class="gm-q" placeholder="Search team" aria-label="Search team">
+</div>
+<div class="gm-list" data-draw="games" data-source="upcoming rankings picks scores"></div>
+</div>
+</section>
 <section id="record" data-page="record" hidden>
 <div class="card slump" data-draw="slump" data-source="tracker" hidden></div>
 <div class="tiles" id="headline">

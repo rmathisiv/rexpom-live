@@ -22,7 +22,7 @@ dash.setLink(name);
 };
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.tab); if (b.dataset.tab === 'record') requestAnimationFrame(() => dash.draw('units-chart')); }));
 { let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => dash.draw('units-chart'), 150); }); }
-const start = location.hash.slice(1); if (['today', 'record', 'rankings', 'stats', 'matchup', 'upcoming'].includes(start)) showTab(start);
+const start = location.hash.slice(1); if (['today', 'games', 'record', 'rankings', 'stats', 'matchup', 'upcoming'].includes(start)) showTab(start);
 
 // ---- header ----
 const one = (id, where, field, fmt) => { const rows = cbb.rows(id); const r = where ? rows.find(x => Object.entries(where).every(([k, v]) => x[k] === v)) : rows[0]; return r ? fmt(r[field]) : '—'; };
@@ -830,6 +830,94 @@ dash.draw('trends', box => {
     g.appendChild(c); }
   box.appendChild(g);
   box.appendChild(el('div', 'note', 'Add up to four teams to compare on the same charts. Drag across any chart to read that day on all of them. Up = better (ranks and defense are flipped, since lower is better there). Tap a team chip to open its page. History goes back to 12/1 for ratings and KenPom, 11/12 for our rank, 12/7 for NET.'));
+});
+/* ---- Games tab: every game by day, thin rows, filters (Rex, 12/12) ---- */
+var gmDay = '', gmF = 'all', gmConf = '', gmQ = '';
+document.querySelectorAll('.gm-filter button').forEach(b => b.addEventListener('click', () => { gmF = b.dataset.f; document.querySelectorAll('.gm-filter button').forEach(x => x.setAttribute('aria-selected', String(x === b))); dash.draw('games'); }));
+document.querySelectorAll('.gm-conf').forEach(s => s.addEventListener('change', () => { gmConf = s.value; dash.draw('games'); }));
+document.querySelectorAll('.gm-q').forEach(i => i.addEventListener('input', () => { gmQ = i.value.trim().toLowerCase(); dash.draw('games'); }));
+dash.draw('games', box => {
+  box.replaceChildren(); if (cbb.failed(box, 'upcoming') || dash.data('rankings').status !== 'ok') return;
+  const all = cbb.rows('upcoming'); if (!all.length) { box.appendChild(el('div', 'muted', 'No games on the board yet.')); return; }
+  const RK = new Map(cbb.rows('rankings').map(r => [r.team, r]));
+  const days = [...new Set(all.map(g => g.date))];
+  if (!days.includes(gmDay)) gmDay = days[0];
+  document.querySelectorAll('.gm-days').forEach(seg => { seg.replaceChildren(); const today = days[0];
+    days.forEach((d, i) => { const b = el('button', null, i === 0 ? `Today ${d}` : i === 1 ? `Tomorrow ${d}` : (() => { const [m, dd] = d.split('/').map(Number); const dt = new Date(new Date().getFullYear(), m - 1, dd); return dt.toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + d; })());
+      b.type = 'button'; b.setAttribute('aria-selected', String(d === gmDay)); b.onclick = () => { gmDay = d; dash.draw('games'); };
+      const n = all.filter(g => g.date === d).length; b.title = `${n} games`; seg.appendChild(b); }); });
+  document.querySelectorAll('.gm-conf').forEach(sel => { if (sel.options.length > 1) return; for (const c of [...new Set(cbb.rows('rankings').map(r => r.conf))].filter(Boolean).sort()) sel.add(new Option(c, c)); sel.value = gmConf; });
+  // our picks today, keyed by game
+  const picks = dash.data('picks').status === 'ok' ? cbb.rows('picks').filter(p => p.flag && p.flag !== 'Watch' && p.flag !== 'Big' && p.type !== '1H') : [];
+  const pickFor = (g) => picks.filter(p => { const s = String(p.game || ''); return s.includes(g.away) && s.includes(g.home); });
+  const FL = { STRONG: '🔥', Under: '📉', Over: '📈', Lean: '👍' };
+  const finals = new Map((dash.data('scores').status === 'ok' ? cbb.rows('scores') : []).map(s => [`${s.away}|${s.home}`, s]));
+  const fav = favGet();
+  let rows = all.filter(g => g.date === gmDay);
+  rows = rows.filter(g => { const A = RK.get(g.away) || {}, H = RK.get(g.home) || {};
+    if (gmF === 'top25' && !(A.ap || H.ap)) return false;
+    if (gmF === 'picks' && !pickFor(g).length) return false;
+    if (gmF === 'fav' && g.away !== fav && g.home !== fav) return false;
+    if (gmConf && A.conf !== gmConf && H.conf !== gmConf) return false;
+    if (gmQ && !(g.away.toLowerCase().includes(gmQ) || g.home.toLowerCase().includes(gmQ))) return false;
+    return true; });
+  const tmin = t => { const m = String(t || '').match(/(\d+):(\d+)\s*([AP]M)/i); if (!m) return 9999; let h = +m[1] % 12; if (/p/i.test(m[3])) h += 12; return h * 60 + +m[2]; };
+  rows.sort((a, b) => tmin(a.tip) - tmin(b.tip) || a.home.localeCompare(b.home));
+  const head = el('div', 'gm-head'); for (const [t, c] of [['Tip'], ['Matchup'], ['Our score', 'num'], ['Our line', 'num'], ['DK spread', 'num'], ['DK total', 'num'], ['Pick']]) head.appendChild(el('div', c || null, t));
+  const sc = el('div', 'gm-scroll'); sc.appendChild(head);
+  if (!rows.length) sc.appendChild(el('div', 'muted gm-sep', gmF === 'fav' && !fav ? 'Pick your team in the ⭐ My team card on the Today tab first.' : 'No games match these filters.'));
+  const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v);
+  const short = t => (teamColor(t).abbr || t);
+  let lastTip = null;
+  for (const g of rows) {
+    const A = RK.get(g.away) || {}, H = RK.get(g.home) || {};
+    const r = el('div', 'gm-row'); if (g.away === fav || g.home === fav) r.classList.add('fav');
+    const fin = finals.get(`${g.away}|${g.home}`);
+    if (fin) r.classList.add('done');
+    // tip
+    r.appendChild(el('div', 'c-time muted', fin ? 'Final' : (g.tip || 'TBD')));
+    // matchup
+    const m = el('div', 'tm c-match');
+    const side = (t, X) => { const f = document.createDocumentFragment(); if (X.ap) f.appendChild(el('span', 'rk', String(X.ap))); f.appendChild(teamBadge(t)); f.appendChild(el('span', 'nm', ' ' + t)); return f; };
+    m.append(side(g.away, A), el('span', 'at', g.neutral === 'yes' ? 'vs' : '@'), side(g.home, H));
+    if (fin) m.appendChild(el('span', 'rk', ` ${fin.away_score}–${fin.home_score}`));
+    r.appendChild(m);
+    // our projected score + line
+    const ap = +g.ap, hp = +g.hp, margin = hp - ap;
+    r.appendChild(el('div', 'num c-proj', `${Math.round(ap)}–${Math.round(hp)}`));
+    const favT = margin > 0 ? g.home : g.away;
+    const ours = el('div', 'num c-ours', `${short(favT)} −${Math.abs(margin).toFixed(1)}`); ours.title = `We project ${favT} by ${Math.abs(margin).toFixed(1)} (${g.fav_pct}% to win)`; r.appendChild(ours);
+    // DK spread, as the home line, with the move since we first saw it
+    const dk = el('div', 'num c-dk');
+    if (g.spread !== '' && g.spread != null) { const s = +g.spread, o = g.open_spread !== '' && g.open_spread != null ? +g.open_spread : s;
+      const dfav = s < 0 ? g.home : s > 0 ? g.away : null;
+      dk.append(dfav ? `${short(dfav)} ${s === 0 ? 'PK' : '−' + Math.abs(s)}` : 'PK');
+      if (o !== s) { const mv = s - o;   // home line got more negative => market moved toward home
+        const towardOurs = (margin > 0 && mv < 0) || (margin < 0 && mv > 0);
+        const sp = el('span', 'mv ' + (towardOurs ? 'us' : 'them'), `${mv < 0 ? '▼' : '▲'}${Math.abs(mv)}`);
+        sp.title = `Opened ${o === 0 ? 'PK' : (o < 0 ? g.home : g.away) + ' −' + Math.abs(o)}; ${towardOurs ? 'moved toward our side' : 'moved away from our side'}`; dk.appendChild(sp); }
+      const edge = margin + s; if (Math.abs(edge) >= 3) dk.title = (dk.title ? dk.title + ' · ' : '') + `We differ from DK by ${Math.abs(edge).toFixed(1)} pts`;
+    } else dk.appendChild(el('span', 'muted', '—'));
+    r.appendChild(dk);
+    // DK total + move, and ours
+    const tot = el('div', 'num c-tot');
+    if (g.total !== '' && g.total != null) { const t = +g.total, o = g.open_total !== '' && g.open_total != null ? +g.open_total : t; tot.append(String(t));
+      if (o !== t) tot.appendChild(el('span', 'mv flat', `${t > o ? '▲' : '▼'}${Math.abs(t - o)}`));
+      tot.appendChild(el('span', 'rk', ` (us ${Math.round(ap + hp)})`)); tot.title = `Opened ${o}; we project ${(ap + hp).toFixed(1)}`;
+    } else { tot.appendChild(el('span', 'rk', `us ${Math.round(ap + hp)}`)); }
+    r.appendChild(tot);
+    // our pick, if any
+    const pk = pickFor(g); const tg = el('div', 'tag c-tag', pk.map(p => `${FL[p.flag] || ''} ${p.bet}`).join(' · ')); r.appendChild(tg);
+    // phone: second line
+    const sub = el('div', 'c-sub'); sub.append(el('span', null, `Us ${Math.round(ap)}–${Math.round(hp)} · ${short(favT)} −${Math.abs(margin).toFixed(1)}`));
+    if (g.total !== '' && g.total != null) sub.appendChild(el('span', null, `O/U ${g.total}${g.open_total !== '' && +g.open_total !== +g.total ? ` (${+g.total > +g.open_total ? '▲' : '▼'}${Math.abs(+g.total - +g.open_total)})` : ''}`));
+    if (pk.length) sub.appendChild(el('span', null, pk.map(p => (FL[p.flag] || '') + ' ' + p.bet).join(' · ')));
+    r.appendChild(sub);
+    r.onclick = () => openGame(g.away, g.home, `${Math.round(ap)}-${Math.round(hp)}`);
+    sc.appendChild(r);
+  }
+  box.appendChild(sc);
+  box.appendChild(el('div', 'note', `${rows.length} of ${all.filter(g => g.date === gmDay).length} games. Numbers in front of a team are its AP rank. Spread move: green = DraftKings moved toward the side we like, red = away from it; arrows on the total just show up or down. Moves count from the first line we saw (we check about hourly).`));
 });
 /* ---- site-wide search: a team opens its profile, "A vs B" / "A @ B" opens the matchup (Rex, 12/8) ---- */
 const GS_ALIAS = { unc: 'North Carolina', uk: 'Kentucky', ku: 'Kansas', uva: 'Virginia', ucla: 'UCLA', usc: 'USC', lsu: 'LSU', byu: 'BYU', tcu: 'TCU', smu: 'SMU', vcu: 'VCU', unlv: 'UNLV', ucf: 'UCF', uconn: 'UConn',
