@@ -1117,6 +1117,10 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
   const dec = a => a > 0 ? 1 + a / 100 : 1 + 100 / -a;
   // ---- swaps: when a leg's line moves against us, offer the next-best big-game legs not already in the parlay ----
   const K = 0.22, SIG = 11.4;
+  // Rex, 12/15: DK prices alt spreads off its own line: implied chance for N points better than DK's line (fitted 12/15)
+  const DK_ALT = [0.524, 0.569, 0.598, 0.628, 0.662, 0.694, 0.724, 0.753, 0.781, 0.808, 0.832, 0.857, 0.885, 0.91];
+  const dkAlt = add => { const a = Math.max(0, Math.min(13, add)), lo = Math.floor(a), q = DK_ALT[lo] + (DK_ALT[Math.min(lo + 1, 13)] - DK_ALT[lo]) * (a - lo); return Math.round(-100 * q / (1 - q)); };
+  const cushionOf = rows => { const r = rows.find(r => r.kind === 'Spread' && r.dk_line != null && r.line != null && r.line !== ''); return r ? Math.round(r.line - r.dk_line) : null; };
   const erf = x => { const t = 1 / (1 + 0.3275911 * Math.abs(x)); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; };
   const P = z => 0.5 * (1 + erf(z / Math.SQRT2));
   function candidates(used, o = {}) {
@@ -1127,7 +1131,7 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
       const adj = -r.line + K * edge, win = P(adj / SIG);
       let leg;
       if (ML && r.ml != null && r.ml <= -150 && win * dec(r.ml) - 1 > 0.02) leg = { kind: 'ML', bet: `${r.team} ML (${sgn(r.ml)})`, price: r.ml, p: win };
-      else { const L = r.line + CUSH; leg = { kind: 'Spread', bet: Math.abs(L) === 0.5 ? `${r.team} ML` : `${r.team} ${sgn(L)} (alt)`, price: null, p: P((adj + L) / SIG) }; }
+      else { const L = r.line + CUSH; leg = { kind: 'Spread', bet: Math.abs(L) === 0.5 ? `${r.team} ML` : `${r.team} ${sgn(L)} (alt)`, line: L, price: dkAlt(CUSH), p: P((adj + L) / SIG) }; }
       Object.assign(leg, { team: r.team, opp: r.opp, game: r.game, edge: Math.round(edge * 10) / 10, dk_line: r.line, now_line: r.line,
         now_ml: r.ml, total: r.total, proj: r.proj, tip: r.tip, fair: amer(leg.p), swapped: true });
       if (!best.has(r.game) || best.get(r.game).edge < leg.edge) best.set(r.game, leg);
@@ -1168,13 +1172,14 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
     const orig = cbb.rows('potd');
     if (!orig.length) { el.textContent = "No parlay today: not enough big games with an edge on the board."; return; }
     const swaps = getSwaps();
-    const pool = candidates(new Set());
+    const CU = { cushion: cushionOf(orig) ?? 6 };
+    const pool = candidates(new Set(), CU);
     const legs = orig.filter(r => swaps[r.game] !== '-').map(r => { const g = swaps[r.game]; const rep = g && pool.find(c => c.game === g); return rep ? Object.assign({}, rep, { replaced: r }) : r; });
     const removed = orig.filter(r => swaps[r.game] === '-');
     const used = new Set([...legs, ...orig].flatMap(r => [r.game, String(r.game).split(' @ ').reverse().join(' @ ')]));
     let pAll = 1, dk = 1, priced = true;
     for (const r of legs) {
-      pAll *= r.p; if (r.price != null) dk *= dec(r.price); else priced = false;
+      pAll *= r.p; if (r.price != null && r.price !== '') dk *= dec(r.price); else priced = false;
       const d = document.createElement('div'); d.className = 'pl-leg clickable' + (r.replaced ? ' leg-swap' : '');
       let mark = '';
       if (r.res) mark = r.res === 'W' ? '✅ ' : r.res === 'L' ? '❌ ' : '➖ ';
@@ -1184,7 +1189,7 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
       }
       const top = document.createElement('div'); top.className = 'pl-top';
       const b = document.createElement('b'); b.textContent = mark + (r.replaced ? '🔁 ' : '') + legName(r.bet);
-      const pr = document.createElement('span'); pr.className = 'pl-p'; pr.textContent = `${pct(r.p)}` + (r.kind === 'ML' ? '' : ` · fair ${r.fair}`);
+      const pr = document.createElement('span'); pr.className = 'pl-p'; pr.textContent = `${pct(r.p)}` + (r.kind === 'ML' ? '' : r.price != null && r.price !== '' ? ` · DK ${sgn(r.price)}` : ` · fair ${r.fair}`);
       if (r.team) b.prepend(teamBadge(r.team)); top.append(b, pr);
       const sub = document.createElement('div'); sub.className = 'muted small';
       const nowTxt = (!r.res && r.now_line != null && r.kind !== 'ML' && r.now_line !== r.dk_line) ? ' · ' + lineMove(sgn(r.dk_line), sgn(r.now_line), r.dk_line - r.now_line) : '';
@@ -1195,7 +1200,7 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
         u.onclick = ev => { ev.stopPropagation(); const s = getSwaps(); delete s[r.replaced.game]; setSwaps(s); };
         d.appendChild(u);
       } else if (!r.res) {
-        const alts = candidates(used).slice(0, 3);
+        const alts = candidates(used, CU).slice(0, 3);
         const rm = legs.length > 2 ? () => { const s = getSwaps(); s[r.game] = '-'; setSwaps(s); } : null;
         if (alts.length || rm) d.appendChild(swapBox(alts, c => { const s = getSwaps(); s[r.game] = c.game; setSwaps(s); }, movedAgainst(r) && alts.length > 0, rm));
       }
@@ -1210,8 +1215,9 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
     const nW = legs.filter(r => r.res === 'W').length, nL = legs.filter(r => r.res === 'L').length;
     const status = nSwap ? '' : nL ? `❌ Lost (${nW} of ${legs.length} legs hit)` : nW === legs.length ? '✅ Won' : nW ? `${nW} of ${legs.length} legs hit so far` : '';
     const warn = legs.filter(r => !r.replaced && movedAgainst(r)).length;
-    let t = (status ? status + ' · ' : '') + `Hits ~${Math.round(100 * pAll)}% · worth it at ${amer(pAll)} or better · 0.25–0.5u`;
-    if (priced) { const ev = pAll * dk - 1; t += ` · DK ${amer(1 / dk)} (${ev >= 0 ? '+' : ''}${Math.round(100 * ev)}% value)`; }
+    let t = (status ? status + ' · ' : '');
+    if (priced) { const ev = pAll * dk - 1; t += `DK ≈ ${amer(1 / dk)} · hits ~${Math.round(100 * pAll)}% (needs ${Math.round(100 / dk)}%, ${ev >= 0 ? '+' : ''}${Math.round(100 * ev)}% value) · 0.25–0.5u`; }   // Rex, 12/15: DK's price, not ours
+    else t += `Hits ~${Math.round(100 * pAll)}% · worth it at ${amer(pAll)} or better · 0.25–0.5u`;
     if (warn) t = `⚠ ${warn} leg${warn > 1 ? 's' : ''} moved against us · ` + t;
     sum.textContent = t; el.appendChild(sum);
     if (rexpom.isOwner && window.rexpomStakeBox) {                 // log it as one of Rex's bets (shows on today's card)
@@ -1246,16 +1252,16 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
     const legs = orig.filter(r => swaps[r.game] !== '-').map(r => { const g = swaps[r.game]; const rep = g && pool.find(c => c.game === g); return rep ? Object.assign({}, rep, { replaced: r }) : r; });
     const removed = orig.filter(r => swaps[r.game] === '-');
     const used = new Set([...legs, ...orig].flatMap(r => [r.game, String(r.game).split(' @ ').reverse().join(' @ ')]));   // never offer a game we swapped out
-    let pAll = 1;
+    let pAll = 1, dk2 = 1, priced2 = true;
     for (const r of legs) {
-      pAll *= r.p;
+      pAll *= r.p; if (r.price != null && r.price !== '') dk2 *= dec(r.price); else priced2 = false;
       const d = document.createElement('div'); d.className = 'pl-leg clickable' + (r.replaced ? ' leg-swap' : '');
       let mark = '';
       if (r.res) mark = r.res === 'W' ? '✅ ' : r.res === 'L' ? '❌ ' : '➖ ';
       else if (!r.replaced && r.now_line != null) { const mv = r.dk_line - r.now_line; mark = mv <= -1 ? '⚠ ' : mv >= 1 ? '✅ ' : ''; }
       const top = document.createElement('div'); top.className = 'pl-top';
       const b = document.createElement('b'); b.textContent = mark + (r.replaced ? '🔁 ' : '') + legName(r.bet);
-      const pr = document.createElement('span'); pr.className = 'pl-p'; pr.textContent = `${pct(r.p)} · fair ${r.fair}`;
+      const pr = document.createElement('span'); pr.className = 'pl-p'; pr.textContent = `${pct(r.p)} · ` + (r.price != null && r.price !== '' ? `DK ${sgn(r.price)}` : `fair ${r.fair}`);
       if (r.team) b.prepend(teamBadge(r.team)); top.append(b, pr);
       const sub = document.createElement('div'); sub.className = 'muted small';
       const nowTxt = (!r.res && r.now_line != null && r.now_line !== r.dk_line) ? ' · ' + lineMove(sgn(r.dk_line), sgn(r.now_line), r.dk_line - r.now_line) : '';
@@ -1279,7 +1285,8 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
     const nW = legs.filter(r => r.res === 'W').length, nL = legs.filter(r => r.res === 'L').length;
     const status = nL ? `❌ Lost (${nW} of ${legs.length} legs hit)` : nW === legs.length ? '✅ Won' : nW ? `${nW} of ${legs.length} legs hit so far` : '';
     const warn = legs.filter(r => !r.replaced && !r.res && r.now_line != null && r.dk_line - r.now_line <= -1).length, nSw = legs.filter(r => r.replaced).length + removed.length;
-    let t = (status && !nSw ? status + ' · ' : '') + `Hits ~${Math.round(100 * pAll)}% · worth it at ${amer(pAll)} or better · 0.1–0.25u`;
+    let t = (status && !nSw ? status + ' · ' : '') + (priced2 ? `DK ≈ ${amer(1 / dk2)} · hits ~${Math.round(100 * pAll)}% (needs ${Math.round(100 / dk2)}%) · 0.1–0.25u`
+      : `Hits ~${Math.round(100 * pAll)}% · worth it at ${amer(pAll)} or better · 0.1–0.25u`);
     if (warn) t = `⚠ ${warn} leg${warn > 1 ? 's' : ''} moved against us · ` + t;
     const sum = document.createElement('div'); sum.className = 'pl-sum'; sum.textContent = t; el.appendChild(sum);
     if (rexpom.isOwner && window.rexpomStakeBox) {
@@ -1287,7 +1294,7 @@ for (const r of rows) { const tr = document.createElement('tr'); tr.dataset.key 
       const row = document.createElement('div'); row.className = 'pl-stake';
       const lab = document.createElement('b'); lab.textContent = 'My bet: ';
       row.append(lab, window.rexpomStakeBox({ date, game: legs.map(r => r.bet).join(' · '), type: nSw ? 'Longshot parlay (swapped)' : 'Longshot parlay', bet: `🚀 ${legs.length}-leg longshot${nSw ? (removed.length && nSw === removed.length ? '' : ' (swapped)') : ''}`,
-        price: Math.round(100 * (1 - pAll) / pAll), size: 0.1, flag: 'Parlay' }));
+        price: priced2 ? Math.round(dk2 >= 2 ? 100 * (dk2 - 1) : -100 / (dk2 - 1)) : Math.round(100 * (1 - pAll) / pAll), size: 0.1, flag: 'Parlay' }));
       el.appendChild(row);
     }
   });
