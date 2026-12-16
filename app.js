@@ -672,12 +672,15 @@ makeExpandable(tr, 'u|' + g.date + '|' + g.away + '|' + g.home, g.away, g.home, 
 /* ---- "How Quad wins work" explainer with this season's distribution (Rex, 12/8) ---- */
 dash.draw('qx-bars', box => {
   box.replaceChildren(); const N = 365;
+  const out = el('div', 'qx-read', 'Tap a section to see its NET cutoffs.');   // Rex, 12/15: tap for exact numbers (compact on phones)
+  const pickSeg = (sp, txt) => { box.querySelectorAll('.qx-bar span.on').forEach(x => x.classList.remove('on')); sp.classList.add('on'); out.textContent = txt; };
   for (const [lab, loc] of [['Home', 'home'], ['Neutral', 'neutral'], ['Away', 'away']]) {
     const c = QCUT[loc], segs = [[1, c[0]], [c[0] + 1, c[1]], [c[1] + 1, c[2]], [c[2] + 1, N]];
     const row = el('div', 'qx-row'); row.appendChild(el('div', null, lab)); const bar = el('div', 'qx-bar');
-    segs.forEach(([a, b], i) => { const sp = el('span', 'q' + (i + 1), `Q${i + 1}`); sp.appendChild(el('small', null, ` · ${i === 3 ? a + '+' : a + '–' + b}`)); sp.style.width = ((b - a + 1) / N * 100) + '%'; sp.title = `Quad ${i + 1} ${lab.toLowerCase()} game: opponent NET ${a}–${b}`; bar.appendChild(sp); });
+    segs.forEach(([a, b], i) => { const sp = el('span', 'q' + (i + 1), `Q${i + 1}`); sp.appendChild(el('small', null, ` · ${i === 3 ? a + '+' : a + '–' + b}`)); sp.style.width = ((b - a + 1) / N * 100) + '%'; const txt = `Quad ${i + 1}, ${lab.toLowerCase()} game: opponent NET ${i === 3 ? a + ' or worse' : a + '–' + b}`; sp.title = txt;
+      sp.tabIndex = 0; sp.setAttribute('role', 'button'); sp.onclick = () => pickSeg(sp, txt); sp.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickSeg(sp, txt); } }; bar.appendChild(sp); });
     row.appendChild(bar); box.appendChild(row); }
-  const ax = el('div', 'qx-axis'); for (const t of ['NET 1', '100', '200', '300', '365']) ax.appendChild(el('span', null, t)); box.appendChild(ax);
+  const ax = el('div', 'qx-axis'); for (const t of ['NET 1', '100', '200', '300', '365']) ax.appendChild(el('span', null, t)); box.appendChild(ax); box.appendChild(out);
 });
 dash.draw('qx-dist', box => {
   box.replaceChildren(); if (dash.data('bracket').status !== 'ok') return;
@@ -694,12 +697,14 @@ dash.draw('qx-dist', box => {
   const t2 = el('div'); const field = br.filter(r => r.seed != null); const maxW = Math.max(5, ...br.map(r => wl(r.q1)[0]));
   t2.appendChild(el('h5', null, 'Quad 1 wins: how many teams have each count'));
   const counts = Array.from({ length: maxW + 1 }, (_, k) => br.filter(r => wl(r.q1)[0] === k).length), inF = Array.from({ length: maxW + 1 }, (_, k) => field.filter(r => wl(r.q1)[0] === k).length);
-  const top = Math.max(...counts); const h = el('div', 'qx-hist'), lab = el('div', 'qx-hlab');
-  counts.forEach((n, k) => { const d = el('div'); d.style.height = (n / top * 100) + '%'; d.style.opacity = k === 0 ? .45 : 1; d.title = `${n} teams with ${k} Quad 1 win${k === 1 ? '' : 's'} (${inF[k]} in the projected field)`; d.appendChild(el('span', null, String(n))); h.appendChild(d); lab.appendChild(el('span', null, String(k))); });
-  t2.append(h, lab);
+  const top = Math.max(...counts); const h = el('div', 'qx-hist'), lab = el('div', 'qx-hlab'), out2 = el('div', 'qx-read', 'Tap a bar for its numbers.');
+  counts.forEach((n, k) => { const d = el('div'); d.style.height = (n / top * 100) + '%'; d.style.opacity = k === 0 ? .45 : 1; d.title = `${n} teams with ${k} Quad 1 win${k === 1 ? '' : 's'} (${inF[k]} in the projected field)`;
+    d.tabIndex = 0; d.setAttribute('role', 'button'); const pk = () => { h.querySelectorAll('.on').forEach(x => x.classList.remove('on')); d.classList.add('on'); out2.textContent = d.title; };
+    d.onclick = pk; d.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pk(); } }; d.appendChild(el('span', null, String(n))); h.appendChild(d); lab.appendChild(el('span', null, String(k))); });
+  t2.append(h, lab, out2);
   const tot = [1, 2, 3, 4].map(q => br.reduce((t, r) => { const [w, l] = wl(r['q' + q]); return t + w + l; }, 0) / 2);
   const all = tot.reduce((a, b) => a + b, 0) || 1;
-  t2.appendChild(el('div', 'note', `Games played so far by quad: ${tot.map((n, i) => `Q${i + 1} ${Math.round(n / all * 100)}%`).join(' · ')}. Hover a bar for how many of those teams are in the projected field.`));
+  t2.appendChild(el('div', 'note', `Games played so far by quad: ${tot.map((n, i) => `Q${i + 1} ${Math.round(n / all * 100)}%`).join(' · ')}. Tap a bar for how many of those teams are in the projected field.`));
   box.append(t1, t2);
 });
 /* ---- small interactive line chart: drag or hover to read any day; several teams can share one chart (Rex, 12/9) ---- */
