@@ -334,6 +334,8 @@ function openTeam(t) {
     const tiles = el('div', 'sh-tiles');
     const tile = (lab, v, sub) => { const d = el('div', 'sh-tile'); d.appendChild(el('div', 'muted small', lab)); d.appendChild(el('div', 'big', v ?? '—')); if (sub) d.appendChild(el('div', 'muted small', sub)); tiles.appendChild(d); };
     tile('Our rank', r.rank ? `#${r.rank}` : '—', r.move ? (r.move > 0 ? `▲${r.move} this month` : `▼${-r.move} this month`) : '');
+    const nb = new Map((dash.data('bracket').status === 'ok' ? cbb.rows('bracket') : []).map(x => [x.team, x])).get(t) || {};   // Rex, 12/15: NCAA NET on the team page
+    tile('NET', nb.rank_src === 'NET' && nb.rank ? `#${nb.rank}` : '—', nb.q1 ? `Q1 ${nb.q1}` : '');
     tile('AP', r.ap ? `#${r.ap}` : 'NR'); tile('KenPom', r.kenpom ? `#${r.kenpom}` : '—', r.kp_net != null ? `net ${sgn1(r.kp_net)}` : '');
     tile('Net rating', r.net != null ? sgn1(r.net) : '—', 'pts per 100 poss vs avg');
     b.appendChild(tiles);
