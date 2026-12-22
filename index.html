@@ -289,7 +289,10 @@ body { padding: clamp(12px, 3vw, 32px); }
 .cbb .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; z-index: 50; align-items: flex-start; justify-content: center; padding: 4vh 12px; }
 .cbb .sheet.open { display: flex; }
 .cbb .sheet-card { position: relative; background: var(--color-panel, #1c1c1c); color: var(--color-fg); border: 1px solid var(--color-border-line); border-radius: 14px; width: min(760px, 100%); max-height: 92vh; overflow: auto; padding: 18px 18px 22px; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
-.cbb .sheet-x { position: sticky; top: 0; float: right; border: 0; background: transparent; color: inherit; font-size: 20px; cursor: pointer; }
+.cbb .sheet-bar { position: sticky; top: -18px; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: -18px -18px 6px; padding: 10px 12px; background: var(--color-panel, #1c1c1c); border-bottom: 1px solid var(--color-border-line); }
+.cbb .sheet-x { margin-left: auto; border: 0; background: transparent; color: inherit; font-size: 20px; cursor: pointer; min-width: 36px; min-height: 36px; }
+.cbb .sheet-back { border: 1px solid var(--color-border-line); background: transparent; color: inherit; border-radius: 8px; padding: 6px 12px; font-size: 14px; cursor: pointer; min-height: 36px; }
+.cbb .sheet-back[hidden] { display: none; }
 .cbb .sh-title { font-size: 1.35em; font-weight: 700; margin-bottom: 2px; }
 .cbb .sh-title .tlink { font-size: 1em; font-weight: 700; }
 .cbb .tlink { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline dotted; cursor: pointer; }
@@ -323,6 +326,7 @@ body { padding: clamp(12px, 3vw, 32px); }
 @media (max-width: 700px) {
   .cbb .sheet { padding: 0; align-items: flex-end; }
   .cbb .sheet-card { width: 100%; max-height: 90vh; border-radius: 16px 16px 0 0; padding: 14px 14px 26px; }
+  .cbb .sheet-bar { top: -14px; margin: -14px -14px 6px; }
   .cbb .sh-tiles { grid-template-columns: 1fr 1fr; }
   .cbb .sh-tiles > .sh-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .cbb .gd-teams { grid-template-columns: 1fr; }

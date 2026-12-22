@@ -187,17 +187,30 @@ function makeExpandable(tr, key, away, home, proj) {          // rows open the g
 /* ---------- sheets: game preview and team pages ---------- */
 const SIG_G = 11, HCA_KP = 3.2;
 const Phi = z => { const t = 1 / (1 + 0.3275911 * Math.abs(z / Math.SQRT2)); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z / 2); return z >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y); };
-function sheet(build) {
+// Rex, 12/22: sheets stack (matchup -> team -> opponent ...); "Back" returns to the previous one where you left it
+const sheetStack = [];
+function sheet(build, isBack) {
   let s = document.getElementById('sheet');
   if (!s) {
     s = document.createElement('div'); s.id = 'sheet'; s.className = 'sheet';
-    s.innerHTML = '<div class="sheet-card" role="dialog" aria-modal="true"><button type="button" class="sheet-x" aria-label="Close">✕</button><div class="sheet-body"></div></div>';
+    s.innerHTML = '<div class="sheet-card" role="dialog" aria-modal="true"><div class="sheet-bar"><button type="button" class="sheet-back" aria-label="Back" hidden>‹ Back</button><button type="button" class="sheet-x" aria-label="Close">✕</button></div><div class="sheet-body"></div></div>';
     document.querySelector('.cbb').appendChild(s);
-    s.addEventListener('click', e => { if (e.target === s || e.target.closest('.sheet-x')) s.classList.remove('open'); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') s.classList.remove('open'); });
+    const close = () => { s.classList.remove('open'); sheetStack.length = 0; };
+    s.addEventListener('click', e => {
+      if (e.target === s || e.target.closest('.sheet-x')) close();
+      else if (e.target.closest('.sheet-back') && sheetStack.length > 1) { sheetStack.pop(); const prev = sheetStack[sheetStack.length - 1]; sheet(prev.build, prev.top); }
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && s.classList.contains('open')) close(); });
+  }
+  const card = s.querySelector('.sheet-card');
+  if (isBack === undefined) {
+    if (!s.classList.contains('open')) sheetStack.length = 0;
+    else if (sheetStack.length) sheetStack[sheetStack.length - 1].top = card.scrollTop;
+    sheetStack.push({ build, top: 0 });
   }
   const body = s.querySelector('.sheet-body'); body.replaceChildren(); build(body);
-  s.classList.add('open'); s.querySelector('.sheet-card').scrollTop = 0;
+  s.querySelector('.sheet-back').hidden = sheetStack.length < 2;
+  s.classList.add('open'); card.scrollTop = typeof isBack === 'number' ? isBack : 0;
 }
 // ---- public betting % (Rex, 11/24): money % vs bets % on our side; 10+ points apart = where the bigger bettors are
 cbb.splitSig = window.splitSig;
